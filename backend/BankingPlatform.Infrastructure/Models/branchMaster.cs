@@ -31,7 +31,7 @@ namespace BankingPlatform.Infrastructure.Models
         [StringLength(250, ErrorMessage = "Address (in SL) cannot exceed 250 characters.")]
         public string? branchmaster_addresslinesl { get; set; }
 
-        public int? branchmaster_addresstype { get; set; }
+        public int branchmaster_addresstype { get; set; }
 
         public int branchmaster_stationid { get; set; }
 
@@ -65,7 +65,7 @@ namespace BankingPlatform.Infrastructure.Models
         public int branchmaster_tehsilid { get; set; }
 
         [StringLength(25, ErrorMessage = "GSTINo cannot exceed 25 characters.")]
-        public string branchmaster_gstino { get; set; } = ""!;
+        public string branchmaster_gstino { get; set; } = "";
 
         public DateTime branchmaster_gstnoissuedate { get; set; }
 

@@ -1,0 +1,423 @@
+using BankingPlatform.API.DTO;
+using BankingPlatform.Infrastructure.Models;
+using BankingPlatform.Infrastructure.Models.Inventory;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+
+namespace BankingPlatform.API.Controllers.Inventory;
+
+[Route("api/[controller]")]
+[ApiController]
+public class InventoryMasterController : ControllerBase
+{
+    private readonly BankingDbContext _db;
+    private readonly ILogger<InventoryMasterController> _logger;
+    private readonly CommonFunctions _cf;
+
+    public InventoryMasterController(BankingDbContext db, ILogger<InventoryMasterController> logger, CommonFunctions cf)
+    {
+        _db = db;
+        _logger = logger;
+        _cf = cf;
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════
+    //  INVENTORY LOCATION
+    // ══════════════════════════════════════════════════════════════════════════════
+
+    [Authorize, HttpPost("get_locations/{branchId}")]
+    public async Task<IActionResult> GetLocations([FromRoute] int branchId)
+    {
+        var items = await _db.inventorylocation.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .OrderBy(x => x.name)
+            .Select(x => new { x.id, x.branchid, x.code, x.name, x.description, x.isactive })
+            .ToListAsync();
+        return Ok(new { success = true, data = items });
+    }
+
+    [Authorize, HttpPost("create_location"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> CreateLocation([FromBody] InventoryLocationDto dto)
+    {
+        try
+        {
+            var dup = await _db.inventorylocation
+                .AnyAsync(x => x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Location code or name already exists." });
+
+            await _db.inventorylocation.AddAsync(new InventoryLocation
+            {
+                branchid = dto.BranchId,
+                code = dto.Code.Trim(),
+                name = dto.Name.Trim(),
+                description = dto.Description?.Trim(),
+                isactive = dto.IsActive
+            });
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Location saved successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(CreateLocation), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("modify_location"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> ModifyLocation([FromBody] InventoryLocationDto dto)
+    {
+        try
+        {
+            var entity = await _db.inventorylocation.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Location not found." });
+
+            var dup = await _db.inventorylocation
+                .AnyAsync(x => x.id != dto.Id && x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Location code or name already exists." });
+
+            entity.code = dto.Code.Trim();
+            entity.name = dto.Name.Trim();
+            entity.description = dto.Description?.Trim();
+            entity.isactive = dto.IsActive;
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Location updated successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(ModifyLocation), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("delete_location"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> DeleteLocation([FromBody] IdBranchDto dto)
+    {
+        try
+        {
+            var entity = await _db.inventorylocation.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Location not found." });
+
+            var inUse = await _db.itemmaster.AnyAsync(x => x.branchid == dto.BranchId && x.locationid == dto.Id);
+            if (inUse) return Conflict(new { Success = false, InUse = true, Message = "Location is used by one or more items." });
+
+            _db.inventorylocation.Remove(entity);
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Location deleted successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(DeleteLocation), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════
+    //  STOCK GROUP
+    // ══════════════════════════════════════════════════════════════════════════════
+
+    [Authorize, HttpPost("get_stock_groups/{branchId}")]
+    public async Task<IActionResult> GetStockGroups([FromRoute] int branchId)
+    {
+        var items = await _db.stockgroup.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .OrderBy(x => x.name)
+            .Select(x => new { x.id, x.branchid, x.code, x.name, x.parentid, x.isactive })
+            .ToListAsync();
+        return Ok(new { success = true, data = items });
+    }
+
+    [Authorize, HttpPost("create_stock_group"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> CreateStockGroup([FromBody] StockGroupDto dto)
+    {
+        try
+        {
+            var dup = await _db.stockgroup
+                .AnyAsync(x => x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Stock group code or name already exists." });
+
+            await _db.stockgroup.AddAsync(new StockGroup
+            {
+                branchid = dto.BranchId,
+                code = dto.Code.Trim(),
+                name = dto.Name.Trim(),
+                parentid = dto.ParentId > 0 ? dto.ParentId : null,
+                isactive = dto.IsActive
+            });
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Stock group saved successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(CreateStockGroup), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("modify_stock_group"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> ModifyStockGroup([FromBody] StockGroupDto dto)
+    {
+        try
+        {
+            var entity = await _db.stockgroup.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Stock group not found." });
+
+            var dup = await _db.stockgroup
+                .AnyAsync(x => x.id != dto.Id && x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Stock group code or name already exists." });
+
+            entity.code = dto.Code.Trim();
+            entity.name = dto.Name.Trim();
+            entity.parentid = dto.ParentId > 0 ? dto.ParentId : null;
+            entity.isactive = dto.IsActive;
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Stock group updated successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(ModifyStockGroup), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("delete_stock_group"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> DeleteStockGroup([FromBody] IdBranchDto dto)
+    {
+        try
+        {
+            var entity = await _db.stockgroup.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Stock group not found." });
+
+            var inUse = await _db.itemmaster.AnyAsync(x => x.branchid == dto.BranchId && x.stockgroupid == dto.Id)
+                        || await _db.stockgroup.AnyAsync(x => x.branchid == dto.BranchId && x.parentid == dto.Id);
+            if (inUse) return Conflict(new { Success = false, InUse = true, Message = "Stock group is used by items or sub-groups." });
+
+            _db.stockgroup.Remove(entity);
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Stock group deleted successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(DeleteStockGroup), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════
+    //  UNIT
+    // ══════════════════════════════════════════════════════════════════════════════
+
+    [Authorize, HttpPost("get_units/{branchId}")]
+    public async Task<IActionResult> GetUnits([FromRoute] int branchId)
+    {
+        var items = await _db.unit.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .OrderBy(x => x.name)
+            .Select(x => new { x.id, x.branchid, x.code, x.name, x.isactive })
+            .ToListAsync();
+        return Ok(new { success = true, data = items });
+    }
+
+    [Authorize, HttpPost("create_unit"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> CreateUnit([FromBody] UnitDto dto)
+    {
+        try
+        {
+            var dup = await _db.unit
+                .AnyAsync(x => x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Unit code or name already exists." });
+
+            await _db.unit.AddAsync(new Unit
+            {
+                branchid = dto.BranchId,
+                code = dto.Code.Trim(),
+                name = dto.Name.Trim(),
+                isactive = dto.IsActive
+            });
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Unit saved successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(CreateUnit), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("modify_unit"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> ModifyUnit([FromBody] UnitDto dto)
+    {
+        try
+        {
+            var entity = await _db.unit.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Unit not found." });
+
+            var dup = await _db.unit
+                .AnyAsync(x => x.id != dto.Id && x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Unit code or name already exists." });
+
+            entity.code = dto.Code.Trim();
+            entity.name = dto.Name.Trim();
+            entity.isactive = dto.IsActive;
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Unit updated successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(ModifyUnit), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("delete_unit"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> DeleteUnit([FromBody] IdBranchDto dto)
+    {
+        try
+        {
+            var entity = await _db.unit.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Unit not found." });
+
+            var inUse = await _db.itemmaster.AnyAsync(x => x.branchid == dto.BranchId && x.unitid == dto.Id);
+            if (inUse) return Conflict(new { Success = false, InUse = true, Message = "Unit is used by one or more items." });
+
+            _db.unit.Remove(entity);
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Unit deleted successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(DeleteUnit), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════════════════════════
+    //  ITEM MASTER
+    // ══════════════════════════════════════════════════════════════════════════════
+
+    [Authorize, HttpPost("get_items/{branchId}")]
+    public async Task<IActionResult> GetItems([FromRoute] int branchId)
+    {
+        var items = await _db.itemmaster.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .OrderBy(x => x.name)
+            .Select(x => new
+            {
+                x.id, x.branchid, x.code, x.name, x.stockgroupid, x.unitid,
+                x.hsncode, x.taxgroupid, x.purchaseprice, x.saleprice,
+                x.minstock, x.maxstock, x.openingstock, x.openingstockval,
+                x.locationid, x.description, x.isactive
+            })
+            .ToListAsync();
+        return Ok(new { success = true, data = items });
+    }
+
+    [Authorize, HttpPost("create_item"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> CreateItem([FromBody] ItemMasterDto dto)
+    {
+        try
+        {
+            var dup = await _db.itemmaster
+                .AnyAsync(x => x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Item code or name already exists." });
+
+            await _db.itemmaster.AddAsync(new ItemMaster
+            {
+                branchid = dto.BranchId,
+                code = dto.Code.Trim(),
+                name = dto.Name.Trim(),
+                stockgroupid = dto.StockGroupId,
+                unitid = dto.UnitId,
+                hsncode = dto.HsnCode?.Trim() ?? "",
+                taxgroupid = dto.TaxGroupId > 0 ? dto.TaxGroupId : null,
+                purchaseprice = dto.PurchasePrice,
+                saleprice = dto.SalePrice,
+                minstock = dto.MinStock,
+                maxstock = dto.MaxStock,
+                openingstock = dto.OpeningStock,
+                openingstockval = dto.OpeningStockVal,
+                locationid = dto.LocationId > 0 ? dto.LocationId : null,
+                description = dto.Description?.Trim(),
+                isactive = dto.IsActive
+            });
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Item saved successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(CreateItem), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("modify_item"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> ModifyItem([FromBody] ItemMasterDto dto)
+    {
+        try
+        {
+            var entity = await _db.itemmaster.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Item not found." });
+
+            var dup = await _db.itemmaster
+                .AnyAsync(x => x.id != dto.Id && x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
+            if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Item code or name already exists." });
+
+            entity.code = dto.Code.Trim();
+            entity.name = dto.Name.Trim();
+            entity.stockgroupid = dto.StockGroupId;
+            entity.unitid = dto.UnitId;
+            entity.hsncode = dto.HsnCode?.Trim() ?? "";
+            entity.taxgroupid = dto.TaxGroupId > 0 ? dto.TaxGroupId : null;
+            entity.purchaseprice = dto.PurchasePrice;
+            entity.saleprice = dto.SalePrice;
+            entity.minstock = dto.MinStock;
+            entity.maxstock = dto.MaxStock;
+            entity.openingstock = dto.OpeningStock;
+            entity.openingstockval = dto.OpeningStockVal;
+            entity.locationid = dto.LocationId > 0 ? dto.LocationId : null;
+            entity.description = dto.Description?.Trim();
+            entity.isactive = dto.IsActive;
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Item updated successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(ModifyItem), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    [Authorize, HttpPost("delete_item"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> DeleteItem([FromBody] IdBranchDto dto)
+    {
+        try
+        {
+            var entity = await _db.itemmaster.FindAsync(dto.Id, dto.BranchId);
+            if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Item not found." });
+
+            _db.itemmaster.Remove(entity);
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Item deleted successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(DeleteItem), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+}
+
+// ── DTOs ──────────────────────────────────────────────────────────────────────
+
+public record InventoryLocationDto(int Id, int BranchId, string Code, string Name, string? Description, bool IsActive);
+public record StockGroupDto(int Id, int BranchId, string Code, string Name, int? ParentId, bool IsActive);
+public record UnitDto(int Id, int BranchId, string Code, string Name, bool IsActive);
+public record ItemMasterDto(
+    int Id, int BranchId, string Code, string Name,
+    int StockGroupId, int UnitId, string? HsnCode, int? TaxGroupId,
+    decimal PurchasePrice, decimal SalePrice,
+    decimal MinStock, decimal MaxStock,
+    decimal OpeningStock, decimal OpeningStockVal,
+    int? LocationId, string? Description, bool IsActive);
+public record IdBranchDto(int Id, int BranchId);

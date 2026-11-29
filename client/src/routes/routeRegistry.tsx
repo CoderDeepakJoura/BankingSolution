@@ -232,6 +232,10 @@ import AgentLoginManagement from "../pages/Agent/agent-login-management";
 import ReceiptPostingRD from "../pages/Agent/receipt-posting-rd";
 import ReceiptPostingSaving from "../pages/Agent/receipt-posting-saving";
 import ReceiptPostingLoan from "../pages/Agent/receipt-posting-loan";
+import InventoryLocationOperations from "../pages/inventory/inventory-location-operations";
+import StockGroupOperations from "../pages/inventory/stock-group-operations";
+import UnitOperations from "../pages/inventory/unit-operations";
+import ItemMasterOperations from "../pages/inventory/item-master-operations";
 
 export interface RouteEntry {
   path: string;
@@ -596,6 +600,12 @@ export const ROUTES: RouteEntry[] = [
 
   // ── Migration ─────────────────────────────────────────────────────────────
   { path: "/migration",                       element: <Migration />,                   label: "Data Migration",           category: "Super User",    suOnly: true },
+
+  // ── Inventory ─────────────────────────────────────────────────────────────
+  { path: "/inventory-locations",             element: <InventoryLocationOperations />, label: "Inventory Locations",      category: "Inventory" },
+  { path: "/stock-groups",                    element: <StockGroupOperations />,        label: "Stock Groups",             category: "Inventory" },
+  { path: "/units",                           element: <UnitOperations />,              label: "Units of Measure",         category: "Inventory" },
+  { path: "/item-master",                     element: <ItemMasterOperations />,        label: "Item Master",              category: "Inventory" },
 ];
 
 /** All searchable screens for the header search bar. Imported from screenList to avoid circular deps. */

@@ -1426,6 +1426,62 @@ namespace BankingPlatform.Infrastructure.Migrations
                     b.ToTable("accountagent");
                 });
 
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Agent.AgentCollection", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("accountid")
+                        .HasColumnType("integer")
+                        .HasColumnName("accountid");
+
+                    b.Property<string>("acctype")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("acctype");
+
+                    b.Property<int>("agentid")
+                        .HasColumnType("integer")
+                        .HasColumnName("agentid");
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<DateTime>("collectiondate")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("collectiondate");
+
+                    b.Property<DateTime>("createdat")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<bool>("isposted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isposted");
+
+                    b.Property<string>("notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<int?>("voucherid")
+                        .HasColumnType("integer")
+                        .HasColumnName("voucherid");
+
+                    b.HasKey("id")
+                        .HasName("pk_agentcollection");
+
+                    b.ToTable("agentcollection");
+                });
+
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Agent.AgentLevel", b =>
                 {
                     b.Property<int>("id")
@@ -1457,6 +1513,59 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasName("pk_agentlevel");
 
                     b.ToTable("agentlevel");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Agent.AgentLogin", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("agentmasterid")
+                        .HasColumnType("integer")
+                        .HasColumnName("agentmasterid");
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<DateTime>("createdat")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<bool>("isactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isactive");
+
+                    b.Property<bool>("issuperagent")
+                        .HasColumnType("boolean")
+                        .HasColumnName("issuperagent");
+
+                    b.Property<string>("passwordhash")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("passwordhash");
+
+                    b.Property<string>("refreshtoken")
+                        .HasColumnType("text")
+                        .HasColumnName("refreshtoken");
+
+                    b.Property<DateTime?>("refreshtokenexpiry")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("refreshtokenexpiry");
+
+                    b.Property<string>("username")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("username");
+
+                    b.HasKey("id")
+                        .HasName("pk_agentlogin");
+
+                    b.ToTable("agentlogin");
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Agent.AgentMaster", b =>
@@ -1553,6 +1662,164 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasName("pk_refreshtoken");
 
                     b.ToTable("refreshtoken");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitAccount", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("accountid")
+                        .HasColumnType("integer")
+                        .HasColumnName("accountid");
+
+                    b.Property<string>("accounttype")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("accounttype");
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<DateTime>("createdAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.Property<bool>("isactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isactive");
+
+                    b.Property<string>("notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<int?>("savingaccountid")
+                        .HasColumnType("integer")
+                        .HasColumnName("savingaccountid");
+
+                    b.HasKey("id")
+                        .HasName("pk_autodebitaccount");
+
+                    b.ToTable("autodebitaccount");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRun", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<DateTime?>("endTime")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("endtime");
+
+                    b.Property<int>("failCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("failcount");
+
+                    b.Property<DateTime>("runDate")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("rundate");
+
+                    b.Property<DateTime>("startTime")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("starttime");
+
+                    b.Property<string>("status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int>("successCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("successcount");
+
+                    b.Property<string>("telegramSent")
+                        .HasColumnType("text")
+                        .HasColumnName("telegramsent");
+
+                    b.Property<int>("totalAccounts")
+                        .HasColumnType("integer")
+                        .HasColumnName("totalaccounts");
+
+                    b.HasKey("id")
+                        .HasName("pk_autodebitrun");
+
+                    b.ToTable("autodebitrun");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRunDetail", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<string>("accountName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("accountname");
+
+                    b.Property<string>("accountNo")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("accountno");
+
+                    b.Property<string>("accountType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("accounttype");
+
+                    b.Property<int>("accountid")
+                        .HasColumnType("integer")
+                        .HasColumnName("accountid");
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("numeric")
+                        .HasColumnName("amount");
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<string>("errorMessage")
+                        .HasColumnType("text")
+                        .HasColumnName("errormessage");
+
+                    b.Property<int>("runId")
+                        .HasColumnType("integer")
+                        .HasColumnName("runid");
+
+                    b.Property<string>("status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<int?>("voucherId")
+                        .HasColumnType("integer")
+                        .HasColumnName("voucherid");
+
+                    b.HasKey("id")
+                        .HasName("pk_autodebitrundetail");
+
+                    b.HasIndex("runId")
+                        .HasDatabaseName("ix_autodebitrundetail_runid");
+
+                    b.ToTable("autodebitrundetail");
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.BankFD.BFDHeadTDSAccSetting", b =>
@@ -3083,6 +3350,195 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasName("savinginterestslabdetail_pkey");
 
                     b.ToTable("savinginterestslabdetail");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.InventoryLocation", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<string>("code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<string>("description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("isactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isactive");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("id")
+                        .HasName("pk_inventorylocation");
+
+                    b.ToTable("inventorylocation");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.ItemMaster", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<string>("code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<string>("description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<string>("hsncode")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("hsncode");
+
+                    b.Property<bool>("isactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isactive");
+
+                    b.Property<int?>("locationid")
+                        .HasColumnType("integer")
+                        .HasColumnName("locationid");
+
+                    b.Property<decimal>("maxstock")
+                        .HasColumnType("numeric")
+                        .HasColumnName("maxstock");
+
+                    b.Property<decimal>("minstock")
+                        .HasColumnType("numeric")
+                        .HasColumnName("minstock");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<decimal>("openingstock")
+                        .HasColumnType("numeric")
+                        .HasColumnName("openingstock");
+
+                    b.Property<decimal>("openingstockval")
+                        .HasColumnType("numeric")
+                        .HasColumnName("openingstockval");
+
+                    b.Property<decimal>("purchaseprice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("purchaseprice");
+
+                    b.Property<decimal>("saleprice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("saleprice");
+
+                    b.Property<int>("stockgroupid")
+                        .HasColumnType("integer")
+                        .HasColumnName("stockgroupid");
+
+                    b.Property<int?>("taxgroupid")
+                        .HasColumnType("integer")
+                        .HasColumnName("taxgroupid");
+
+                    b.Property<int>("unitid")
+                        .HasColumnType("integer")
+                        .HasColumnName("unitid");
+
+                    b.HasKey("id")
+                        .HasName("pk_itemmaster");
+
+                    b.ToTable("itemmaster");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.StockGroup", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<string>("code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("isactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isactive");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<int?>("parentid")
+                        .HasColumnType("integer")
+                        .HasColumnName("parentid");
+
+                    b.HasKey("id")
+                        .HasName("pk_stockgroup");
+
+                    b.ToTable("stockgroup");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.Unit", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<string>("code")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("code");
+
+                    b.Property<bool>("isactive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isactive");
+
+                    b.Property<string>("name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.HasKey("id")
+                        .HasName("pk_unit");
+
+                    b.ToTable("unit");
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Location.Patwar", b =>
@@ -5894,9 +6350,33 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("allowsavinginterestchange");
 
+                    b.Property<bool>("autoDebitProcessLoanRecovery")
+                        .HasColumnType("boolean")
+                        .HasColumnName("autodebitprocessloanrecovery");
+
+                    b.Property<bool>("autoDebitProcessRdKist")
+                        .HasColumnType("boolean")
+                        .HasColumnName("autodebitprocessrdkist");
+
+                    b.Property<int>("autoDebitRunHour")
+                        .HasColumnType("integer")
+                        .HasColumnName("autodebitrunhour");
+
+                    b.Property<int>("autoDebitRunMinute")
+                        .HasColumnType("integer")
+                        .HasColumnName("autodebitrunminute");
+
+                    b.Property<bool>("enableAutoDebit")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enableautodebit");
+
                     b.Property<bool>("enableIBTransactions")
                         .HasColumnType("boolean")
                         .HasColumnName("enableibtransactions");
+
+                    b.Property<bool>("enableInventoryModule")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enableinventorymodule");
 
                     b.Property<bool>("enforceSingleSession")
                         .HasColumnType("boolean")
@@ -5915,90 +6395,13 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasColumnName("showpayrollmodule");
 
                     b.Property<string>("telegramchatid")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)")
+                        .HasColumnType("text")
                         .HasColumnName("telegramchatid");
-
-                    b.Property<bool>("enableAutoDebit")
-                        .HasColumnType("boolean")
-                        .HasColumnName("enableAutoDebit");
-
-                    b.Property<int>("autoDebitRunHour")
-                        .HasColumnType("integer")
-                        .HasColumnName("autoDebitRunHour");
-
-                    b.Property<int>("autoDebitRunMinute")
-                        .HasColumnType("integer")
-                        .HasColumnName("autoDebitRunMinute");
-
-                    b.Property<bool>("autoDebitProcessRdKist")
-                        .HasColumnType("boolean")
-                        .HasColumnName("autoDebitProcessRdKist");
-
-                    b.Property<bool>("autoDebitProcessLoanRecovery")
-                        .HasColumnType("boolean")
-                        .HasColumnName("autoDebitProcessLoanRecovery");
 
                     b.HasKey("id", "branchid")
                         .HasName("superusersettings_pkey");
 
                     b.ToTable("superusersettings", (string)null);
-                });
-
-            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitAccount", b =>
-                {
-                    b.Property<int>("id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-                    b.Property<int>("branchid").HasColumnType("integer");
-                    b.Property<int>("accountid").HasColumnType("integer");
-                    b.Property<string>("accounttype").HasMaxLength(30).HasColumnType("character varying(30)");
-                    b.Property<bool>("isactive").HasColumnType("boolean");
-                    b.Property<DateTime>("createdAt").HasColumnType("timestamp without time zone");
-                    b.Property<string>("notes").HasMaxLength(200).HasColumnType("character varying(200)");
-                    b.HasKey("id").HasName("autodebitaccount_pkey");
-                    b.ToTable("autodebitaccount", (string)null);
-                });
-
-            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRun", b =>
-                {
-                    b.Property<int>("id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-                    b.Property<int>("branchid").HasColumnType("integer");
-                    b.Property<DateTime>("runDate").HasColumnType("date");
-                    b.Property<DateTime>("startTime").HasColumnType("timestamp without time zone");
-                    b.Property<DateTime?>("endTime").HasColumnType("timestamp without time zone");
-                    b.Property<int>("totalAccounts").HasColumnType("integer");
-                    b.Property<int>("successCount").HasColumnType("integer");
-                    b.Property<int>("failCount").HasColumnType("integer");
-                    b.Property<string>("status").HasMaxLength(20).HasColumnType("character varying(20)");
-                    b.Property<string>("telegramSent").HasMaxLength(5).HasColumnType("character varying(5)");
-                    b.HasKey("id").HasName("autodebitrun_pkey");
-                    b.ToTable("autodebitrun", (string)null);
-                });
-
-            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRunDetail", b =>
-                {
-                    b.Property<int>("id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasAnnotation("Npgsql:ValueGenerationStrategy", Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
-                    b.Property<int>("runId").HasColumnType("integer");
-                    b.Property<int>("branchid").HasColumnType("integer");
-                    b.Property<int>("accountid").HasColumnType("integer");
-                    b.Property<string>("accountType").HasMaxLength(30).HasColumnType("character varying(30)");
-                    b.Property<string>("accountNo").HasMaxLength(30).HasColumnType("character varying(30)");
-                    b.Property<string>("accountName").HasMaxLength(200).HasColumnType("character varying(200)");
-                    b.Property<decimal>("amount").HasColumnType("numeric(18,2)");
-                    b.Property<string>("status").HasMaxLength(20).HasColumnType("character varying(20)");
-                    b.Property<string>("errorMessage").HasMaxLength(500).HasColumnType("character varying(500)");
-                    b.Property<int?>("voucherId").HasColumnType("integer");
-                    b.HasKey("id").HasName("autodebitrundetail_pkey");
-                    b.HasIndex("runId").HasDatabaseName("ix_autodebitrundetail_runid");
-                    b.ToTable("autodebitrundetail", (string)null);
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Settings.TDSSettings", b =>
@@ -6431,6 +6834,11 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("relativenamesl");
+
+                    b.Property<string>("TelegramChatId")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("telegramchatid");
 
                     b.HasKey("Id", "BranchId")
                         .HasName("member_pkey");
@@ -7164,6 +7572,18 @@ namespace BankingPlatform.Infrastructure.Migrations
                     b.ToTable("vrodreserve");
                 });
 
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRunDetail", b =>
+                {
+                    b.HasOne("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRun", "Run")
+                        .WithMany("Details")
+                        .HasForeignKey("runId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_autodebitrundetail_autodebitrun_runid");
+
+                    b.Navigation("Run");
+                });
+
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Miscalleneous.DayBeginEndInfoDetail", b =>
                 {
                     b.HasOne("BankingPlatform.Infrastructure.Models.Miscalleneous.DayBeginEndInfo", "DayBeginEndInfo")
@@ -7210,6 +7630,11 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasConstraintName("fk_membernomineedetails_member");
 
                     b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRun", b =>
+                {
+                    b.Navigation("Details");
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Miscalleneous.DayBeginEndInfo", b =>

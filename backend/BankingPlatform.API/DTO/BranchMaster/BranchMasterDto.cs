@@ -57,9 +57,9 @@
         public int TehsilId { get; set; }
 
         [StringLength(25, ErrorMessage = "GSTIN cannot exceed 25 characters.")]
-        public string GSTINNo { get; set; } = string.Empty;
+        public string? GSTINNo { get; set; }
 
-        public DateTime GSTNoIssueDate { get; set; }
+        public DateTime? GSTNoIssueDate { get; set; }
 
         public int StateId { get; set; }
     }

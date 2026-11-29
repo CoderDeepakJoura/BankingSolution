@@ -18,6 +18,7 @@ namespace BankingPlatform.Infrastructure.Models.Settings
         public bool showBankFDModule { get; set; } = false;
         public bool showPayrollModule { get; set; } = false;
         public bool showAgentModule { get; set; } = false;
+        public bool enableInventoryModule { get; set; } = false;
         public bool enforceSingleSession { get; set; } = false;
         public string? telegramchatid { get; set; }
 

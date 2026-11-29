@@ -183,8 +183,8 @@ CREATE TABLE IF NOT EXISTS branchmaster (
     branchmaster_emailid       VARCHAR(50)   NOT NULL,
     branchmaster_pincode       VARCHAR(50)   NOT NULL,
     branchmaster_tehsilid      INT           NOT NULL,
-    branchmaster_gstino        VARCHAR(25)   NOT NULL,
-    branchmaster_gstnoissuedate TIMESTAMP(3) NOT NULL,
+    branchmaster_gstino        VARCHAR(25)   NOT NULL DEFAULT '',
+    branchmaster_gstnoissuedate TIMESTAMP(3) NOT NULL DEFAULT '0001-01-01',
     branchmaster_stateid       INT           NOT NULL,
     CONSTRAINT branchmaster_pkey PRIMARY KEY (id)
 );
@@ -2217,6 +2217,78 @@ ALTER TABLE payrollsettings         ADD COLUMN IF NOT EXISTS esiclimit        NU
 ALTER TABLE payrollsettingsloancomp ADD COLUMN IF NOT EXISTS branchid         INTEGER       NOT NULL DEFAULT 0;
 ALTER TABLE payrollsettingsloancomp ADD COLUMN IF NOT EXISTS payrollsettingsid INTEGER      NOT NULL DEFAULT 0;
 ALTER TABLE payrollsettingsloancomp ADD COLUMN IF NOT EXISTS loanproductid    INTEGER       NOT NULL DEFAULT 0;
+
+-- =============================================================================
+-- INVENTORY MODULE MASTERS
+-- =============================================================================
+
+-- inventorylocation: physical storage locations (godowns, racks, shelves)
+CREATE TABLE IF NOT EXISTS inventorylocation (
+    id          INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
+    branchid    INTEGER       NOT NULL DEFAULT 1,
+    code        VARCHAR(20)   NOT NULL DEFAULT '',
+    name        VARCHAR(150)  NOT NULL DEFAULT '',
+    description VARCHAR(300),
+    isactive    BOOLEAN       NOT NULL DEFAULT TRUE,
+    CONSTRAINT inventorylocation_pkey PRIMARY KEY (id, branchid)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_inventorylocation_code ON inventorylocation(branchid, code);
+
+-- stockgroup: item categories with optional parent (self-referencing hierarchy)
+CREATE TABLE IF NOT EXISTS stockgroup (
+    id          INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
+    branchid    INTEGER       NOT NULL DEFAULT 1,
+    code        VARCHAR(20)   NOT NULL DEFAULT '',
+    name        VARCHAR(150)  NOT NULL DEFAULT '',
+    parentid    INTEGER,
+    isactive    BOOLEAN       NOT NULL DEFAULT TRUE,
+    CONSTRAINT stockgroup_pkey PRIMARY KEY (id, branchid)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_stockgroup_code ON stockgroup(branchid, code);
+
+-- unit: units of measure for inventory items
+CREATE TABLE IF NOT EXISTS unit (
+    id          INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
+    branchid    INTEGER       NOT NULL DEFAULT 1,
+    code        VARCHAR(20)   NOT NULL DEFAULT '',
+    name        VARCHAR(100)  NOT NULL DEFAULT '',
+    isactive    BOOLEAN       NOT NULL DEFAULT TRUE,
+    CONSTRAINT unit_pkey PRIMARY KEY (id, branchid)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_unit_code ON unit(branchid, code);
+
+-- itemmaster: inventory items / products
+CREATE TABLE IF NOT EXISTS itemmaster (
+    id              INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
+    branchid        INTEGER       NOT NULL DEFAULT 1,
+    code            VARCHAR(30)   NOT NULL DEFAULT '',
+    name            VARCHAR(200)  NOT NULL DEFAULT '',
+    stockgroupid    INTEGER       NOT NULL DEFAULT 0,
+    unitid          INTEGER       NOT NULL DEFAULT 0,
+    hsncode         VARCHAR(20)   NOT NULL DEFAULT '',
+    taxgroupid      INTEGER,
+    purchaseprice   NUMERIC(18,4) NOT NULL DEFAULT 0,
+    saleprice       NUMERIC(18,4) NOT NULL DEFAULT 0,
+    minstock        NUMERIC(18,3) NOT NULL DEFAULT 0,
+    maxstock        NUMERIC(18,3) NOT NULL DEFAULT 0,
+    openingstock    NUMERIC(18,3) NOT NULL DEFAULT 0,
+    openingstockval NUMERIC(18,4) NOT NULL DEFAULT 0,
+    locationid      INTEGER,
+    description     VARCHAR(500),
+    isactive        BOOLEAN       NOT NULL DEFAULT TRUE,
+    CONSTRAINT itemmaster_pkey PRIMARY KEY (id, branchid)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_itemmaster_code ON itemmaster(branchid, code);
+
+-- superusersettings: inventory module flag
+ALTER TABLE superusersettings ADD COLUMN IF NOT EXISTS enableinventorymodule BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- inventory masters: unique name per branch (code uniqueness is enforced by the CREATE TABLE indexes above)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_inventorylocation_name ON inventorylocation(branchid, lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_stockgroup_name        ON stockgroup(branchid, lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_unit_name              ON unit(branchid, lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_itemmaster_name        ON itemmaster(branchid, lower(name));
+
 
 -- =============================================================================
 -- REFERENTIAL INTEGRITY: add missing FK constraints (idempotent — safe to re-run)

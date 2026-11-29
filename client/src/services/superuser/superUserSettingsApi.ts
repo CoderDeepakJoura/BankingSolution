@@ -11,6 +11,7 @@ export interface SuperUserSettingsDTO {
   showBankFDModule: boolean;
   showPayrollModule: boolean;
   showAgentModule: boolean;
+  enableInventoryModule?: boolean;
   enforceSingleSession: boolean;
   telegramChatId?: string;
   enableAutoDebit?: boolean;

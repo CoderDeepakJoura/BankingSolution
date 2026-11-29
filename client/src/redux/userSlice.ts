@@ -28,6 +28,7 @@ interface UserState {
   showBankFDModule: boolean;
   showPayrollModule: boolean;
   showAgentModule: boolean;
+  showInventoryModule: boolean;
 }
 
 const initialState: UserState = {
@@ -51,6 +52,7 @@ const initialState: UserState = {
   showBankFDModule: false,
   showPayrollModule: false,
   showAgentModule: false,
+  showInventoryModule: false,
 };
 
 const userSlice = createSlice({
@@ -89,6 +91,7 @@ const userSlice = createSlice({
       state.showBankFDModule = false;
       state.showPayrollModule = false;
       state.showAgentModule = false;
+      state.showInventoryModule = false;
     },
   },
 });

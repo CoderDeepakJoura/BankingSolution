@@ -470,13 +470,11 @@ const addBranch = async (societyId: number, branchId: number) => {
       <label for="gstinNo" class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
         <div class="w-2 h-2 bg-gradient-to-r from-orange-500 to-red-500 rounded-full"></div>
         GSTIN Number
-        <span class="text-red-500 text-xs">*</span>
       </label>
-      <input 
-        id="gstinNo" 
-        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 placeholder-slate-400 bg-gradient-to-r from-white to-slate-50 uppercase font-mono" 
-        placeholder="22AAAAA0000A1Z5" 
-        aria-required="true"
+      <input
+        id="gstinNo"
+        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 placeholder-slate-400 bg-gradient-to-r from-white to-slate-50 uppercase font-mono"
+        placeholder="22AAAAA0000A1Z5"
         maxlength="25"
         style="text-transform: uppercase;"
       >
@@ -487,13 +485,11 @@ const addBranch = async (societyId: number, branchId: number) => {
       <label for="gstNoIssueDate" class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
         <div class="w-2 h-2 bg-gradient-to-r from-orange-500 to-red-500 rounded-full"></div>
         GST Issue Date
-        <span class="text-red-500 text-xs">*</span>
       </label>
-      <input 
-        id="gstNoIssueDate" 
+      <input
+        id="gstNoIssueDate"
         type="date"
-        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 bg-gradient-to-r from-white to-slate-50" 
-        aria-required="true"
+        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 bg-gradient-to-r from-white to-slate-50"
       >
     </div>
 
@@ -650,10 +646,6 @@ const addBranch = async (societyId: number, branchId: number) => {
         firstEmptyElement = phoneNo1Input;
       } else if (!phoneType1) {
         firstEmptyElement = phoneType1Input;
-      } else if (!gstinNo) {
-        firstEmptyElement = gstinNoInput;
-      } else if (!gstNoIssueDate) {
-        firstEmptyElement = gstNoIssueDateInput;
       }
 
       if (firstEmptyElement) {
@@ -711,8 +703,8 @@ const addBranch = async (societyId: number, branchId: number) => {
         emailId: formValues.emailId,
         pincode: formValues.pincode,
         tehsilId: parseInt(formValues.tehsilId),
-        gstinNo: formValues.gstinNo,
-        gstNoIssueDate: formValues.gstNoIssueDate,
+        gstinNo: formValues.gstinNo || null,
+        gstNoIssueDate: formValues.gstNoIssueDate || null,
         stateId: parseInt(formValues.stateId),
       };
 
@@ -1139,14 +1131,12 @@ const modifyBranch = async (branch: Branch, societyId: number, branchId: number)
       <label for="gstinNo" class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
         <div class="w-2 h-2 bg-gradient-to-r from-orange-500 to-red-500 rounded-full"></div>
         GSTIN Number
-        <span class="text-red-500 text-xs">*</span>
       </label>
-      <input 
-        id="gstinNo" 
-        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 placeholder-slate-400 bg-gradient-to-r from-white to-slate-50 uppercase font-mono" 
-        value="${branch.gstinNo}"
-        placeholder="22AAAAA0000A1Z5" 
-        aria-required="true"
+      <input
+        id="gstinNo"
+        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 placeholder-slate-400 bg-gradient-to-r from-white to-slate-50 uppercase font-mono"
+        value="${branch.gstinNo || ''}"
+        placeholder="22AAAAA0000A1Z5"
         maxlength="25"
         style="text-transform: uppercase;"
       >
@@ -1157,14 +1147,12 @@ const modifyBranch = async (branch: Branch, societyId: number, branchId: number)
       <label for="gstNoIssueDate" class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
         <div class="w-2 h-2 bg-gradient-to-r from-orange-500 to-red-500 rounded-full"></div>
         GST Issue Date
-        <span class="text-red-500 text-xs">*</span>
       </label>
-      <input 
-        id="gstNoIssueDate" 
+      <input
+        id="gstNoIssueDate"
         type="date"
-        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 bg-gradient-to-r from-white to-slate-50" 
-        value="${branch.gstNoIssueDate.split('T')[0]}"
-        aria-required="true"
+        class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none transition-all duration-300 text-slate-700 bg-gradient-to-r from-white to-slate-50"
+        value="${branch.gstNoIssueDate ? branch.gstNoIssueDate.split('T')[0] : ''}"
       >
     </div>
 
@@ -1314,10 +1302,6 @@ const modifyBranch = async (branch: Branch, societyId: number, branchId: number)
         firstEmptyElement = phoneNo1Input;
       } else if (!phoneType1) {
         firstEmptyElement = phoneType1Input;
-      } else if (!gstinNo) {
-        firstEmptyElement = gstinNoInput;
-      } else if (!gstNoIssueDate) {
-        firstEmptyElement = gstNoIssueDateInput;
       }
 
       if (firstEmptyElement) {
@@ -1376,8 +1360,8 @@ const modifyBranch = async (branch: Branch, societyId: number, branchId: number)
         emailId: formValues.emailId,
         pincode: formValues.pincode,
         tehsilId: parseInt(formValues.tehsilId),
-        gstinNo: formValues.gstinNo,
-        gstNoIssueDate: formValues.gstNoIssueDate,
+        gstinNo: formValues.gstinNo || null,
+        gstNoIssueDate: formValues.gstNoIssueDate || null,
         stateId: parseInt(formValues.stateId),
       };
 

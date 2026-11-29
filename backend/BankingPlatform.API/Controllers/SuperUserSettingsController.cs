@@ -38,6 +38,7 @@ namespace BankingPlatform.API.Controllers
                     showBankFDModule          = s?.showBankFDModule          ?? false,
                     showPayrollModule         = s?.showPayrollModule         ?? false,
                     showAgentModule           = s?.showAgentModule           ?? false,
+                    enableInventoryModule     = s?.enableInventoryModule     ?? false,
                     enforceSingleSession      = s?.enforceSingleSession      ?? false,
                     telegramChatId                = s?.telegramchatid            ?? "",
                     enableAutoDebit               = s?.enableAutoDebit            ?? false,
@@ -70,6 +71,7 @@ namespace BankingPlatform.API.Controllers
                 existing.showBankFDModule          = dto.ShowBankFDModule;
                 existing.showPayrollModule         = dto.ShowPayrollModule;
                 existing.showAgentModule           = dto.ShowAgentModule;
+                existing.enableInventoryModule     = dto.EnableInventoryModule;
                 existing.enforceSingleSession      = dto.EnforceSingleSession;
                 existing.telegramchatid              = dto.TelegramChatId;
                 existing.enableAutoDebit             = dto.EnableAutoDebit;
@@ -92,6 +94,7 @@ namespace BankingPlatform.API.Controllers
                     showBankFDModule               = dto.ShowBankFDModule,
                     showPayrollModule              = dto.ShowPayrollModule,
                     showAgentModule               = dto.ShowAgentModule,
+                    enableInventoryModule          = dto.EnableInventoryModule,
                     enforceSingleSession           = dto.EnforceSingleSession,
                     telegramchatid                 = dto.TelegramChatId,
                     enableAutoDebit                = dto.EnableAutoDebit,
@@ -119,6 +122,7 @@ namespace BankingPlatform.API.Controllers
         public bool ShowBankFDModule { get; set; } = false;
         public bool ShowPayrollModule { get; set; } = false;
         public bool ShowAgentModule { get; set; } = false;
+        public bool EnableInventoryModule { get; set; } = false;
         public bool EnforceSingleSession { get; set; } = false;
         public string? TelegramChatId { get; set; }
         public bool EnableAutoDebit { get; set; } = false;

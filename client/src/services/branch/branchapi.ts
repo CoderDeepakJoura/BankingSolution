@@ -30,8 +30,8 @@ export interface Branch {
   emailId: string;
   pincode: string;
   tehsilId: number;
-  gstinNo: string;
-  gstNoIssueDate: string;
+  gstinNo?: string | null;
+  gstNoIssueDate?: string | null;
   stateId: number;
   stateName?: string;
 }
@@ -57,8 +57,8 @@ export interface BranchDTO {
   emailId: string;
   pincode: string;
   tehsilId: number;
-  gstinNo: string;
-  gstNoIssueDate: string;
+  gstinNo?: string | null;
+  gstNoIssueDate?: string | null;
   stateId: number;
 }
 

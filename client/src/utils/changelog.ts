@@ -15,6 +15,19 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.22",
+    date: "2026-11-29",
+    changes: [
+      { type: "new", text: "Inventory Module: Stock Group, Unit, Inventory Location, and Item Master operations — manage stock groups, units of measure, storage locations, and full item master with pricing, tax group, and stock group linkage" },
+      { type: "new", text: "Branch Master: auto-seeds ~240 default account heads (chart of accounts) when a new branch is created, so the new branch is immediately usable without manual account setup" },
+      { type: "improvement", text: "Branch Master: GST information (GSTIN and GST Issue Date) is now optional — branches without GST registration can be created and modified without errors" },
+      { type: "fix", text: "Branch Master modify: opening the edit dialog no longer crashes when GST Issue Date is not set — previously threw a JavaScript error calling .split() on null" },
+      { type: "fix", text: "Branch Master: creating or modifying a branch without selecting Address Type no longer causes a database NOT NULL constraint error — defaults to 0 (none) when not selected" },
+      { type: "improvement", text: "Inventory Item Master: stock group, unit, and tax group dropdowns now load independently using Promise.allSettled — a missing API endpoint no longer blanks all dropdowns" },
+      { type: "improvement", text: "Inventory Item Master: all numeric input fields converted to text inputs with numeric-only keydown filter and 15-character limit to prevent browser number-input UX issues" },
+    ],
+  },
+  {
     version: "1.1.21",
     date: "2026-11-19",
     changes: [

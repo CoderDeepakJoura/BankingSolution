@@ -19,6 +19,7 @@ const DEFAULT_SETTINGS: SuperUserSettingsDTO = {
   showBankFDModule: false,
   showPayrollModule: false,
   showAgentModule: false,
+  enableInventoryModule: false,
   enforceSingleSession: false,
   telegramChatId: "",
   enableAutoDebit: false,
@@ -70,6 +71,7 @@ const SuperUserSettings = () => {
           showBankFDModule: settings.showBankFDModule,
           showPayrollModule: settings.showPayrollModule,
           showAgentModule: settings.showAgentModule,
+          showInventoryModule: settings.enableInventoryModule ?? false,
           enableIBTransactions: settings.enableIBTransactions,
           allowGSTDeduction: settings.allowGSTDeduction,
         }));
@@ -97,6 +99,7 @@ const SuperUserSettings = () => {
     { key: "showBankFDModule"     as const, label: "Bank FD Module",                 desc: "Show Bank FD screens (TDS settings, slabs, accounts, interest posting, maturity). Disable to hide the entire Bank FD module." },
     { key: "showPayrollModule"    as const, label: "Payroll / Salary Module",         desc: "Show Payroll screens (employee master, salary creation, attendance, reports). Disable to hide the entire Payroll module." },
     { key: "showAgentModule"      as const, label: "Agent Module",                    desc: "Show Agent screens (agent level master, agent master, update agent of accounts). Disable to hide the entire Agent module." },
+    { key: "enableInventoryModule" as const, label: "Inventory Module",               desc: "Show Inventory screens (locations, stock groups, units, item master, purchase/sale). Disable to hide the entire Inventory module." },
   ];
 
   return (

@@ -33,6 +33,7 @@ using BankingPlatform.Infrastructure.Configurations.Salary;
 using BankingPlatform.Infrastructure.Models.Agent;
 using BankingPlatform.Infrastructure.Interfaces;
 using BankingPlatform.Infrastructure.Models.AutoDebit;
+using BankingPlatform.Infrastructure.Models.Inventory;
 namespace BankingPlatform.Infrastructure.Models;
 
 public partial class BankingDbContext : DbContext
@@ -197,6 +198,12 @@ public partial class BankingDbContext : DbContext
     public virtual DbSet<AgentLogin> agentlogin { get; set; }
     public virtual DbSet<AgentCollection> agentcollection { get; set; }
 
+    // ── Inventory module ─────────────────────────────────────────────────────────
+    public virtual DbSet<InventoryLocation> inventorylocation { get; set; }
+    public virtual DbSet<StockGroup> stockgroup { get; set; }
+    public virtual DbSet<Unit> unit { get; set; }
+    public virtual DbSet<ItemMaster> itemmaster { get; set; }
+
     // ── Audit logging ────────────────────────────────────────────────────────────
 
     private static readonly HashSet<string> _skipAuditEntities = new(StringComparer.OrdinalIgnoreCase)
@@ -358,6 +365,20 @@ public partial class BankingDbContext : DbContext
         modelBuilder.Entity<BankFDAccountOpeningBalance>().HasKey(x => new { x.ID, x.BranchID });
         modelBuilder.Entity<BankFDAccountOpeningTDS>().HasKey(x => new { x.ID, x.BranchID });
         modelBuilder.Entity<VoucherBFDDetail>().HasKey(x => new { x.Id, x.BrId });
+
+        modelBuilder.Entity<InventoryLocation>().HasKey(x => new { x.id, x.branchid });
+        modelBuilder.Entity<InventoryLocation>().Property(x => x.id).ValueGeneratedOnAdd();
+        modelBuilder.Entity<StockGroup>().HasKey(x => new { x.id, x.branchid });
+        modelBuilder.Entity<StockGroup>().Property(x => x.id).ValueGeneratedOnAdd();
+        modelBuilder.Entity<Unit>().HasKey(x => new { x.id, x.branchid });
+        modelBuilder.Entity<Unit>().Property(x => x.id).ValueGeneratedOnAdd();
+        modelBuilder.Entity<ItemMaster>().HasKey(x => new { x.id, x.branchid });
+        modelBuilder.Entity<ItemMaster>().Property(x => x.id).ValueGeneratedOnAdd();
+
+        modelBuilder.Entity<AccountHead>().HasKey(x => new { x.id, x.branchid });
+        modelBuilder.Entity<AccountHead>().Property(x => x.id).ValueGeneratedOnAdd();
+        modelBuilder.Entity<AccountHeadType>().HasKey(x => new { x.id, x.branchid });
+        modelBuilder.Entity<AccountHeadType>().Property(x => x.id).ValueGeneratedOnAdd();
 
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(BankingDbContext).Assembly);
         foreach (var entity in modelBuilder.Model.GetEntityTypes())

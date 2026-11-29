@@ -1,0 +1,198 @@
+import React, { useEffect, useState } from "react";
+import DashboardLayout from "../../Common/Layout";
+import { useNavigate } from "react-router-dom";
+import Swal from "sweetalert2";
+import { FaArrowLeft, FaRuler, FaPlus, FaEdit, FaTrash, FaSearch } from "react-icons/fa";
+import { useSelector } from "react-redux";
+import { RootState } from "../../redux";
+import * as inventoryApi from "../../services/inventoryApi";
+
+const UnitOperations: React.FC = () => {
+  const navigate = useNavigate();
+  const user = useSelector((state: RootState) => state.user);
+  const branchId = user.branchid;
+
+  const [items, setItems] = useState<inventoryApi.UnitItem[]>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [editItem, setEditItem] = useState<inventoryApi.UnitItem | null>(null);
+  const [form, setForm] = useState({ code: "", name: "", isactive: true });
+  const [saving, setSaving] = useState(false);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const res = await inventoryApi.getUnits(branchId);
+      setItems(res.data ?? []);
+    } catch {
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => { fetchData(); }, [branchId]);
+
+  const openAdd = () => {
+    setEditItem(null);
+    setForm({ code: "", name: "", isactive: true });
+  };
+
+  const openEdit = (item: inventoryApi.UnitItem) => {
+    setEditItem(item);
+    setForm({ code: item.code, name: item.name, isactive: item.isactive });
+  };
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const payload = { Id: editItem?.id ?? 0, BranchId: branchId, Code: form.code, Name: form.name, IsActive: form.isactive };
+      const res = editItem
+        ? await inventoryApi.modifyUnit(payload)
+        : await inventoryApi.createUnit(payload);
+      if (res.success) {
+        Swal.fire({ icon: "success", title: "Success!", text: res.message, showConfirmButton: false, timer: 1500 });
+        openAdd();
+        fetchData();
+      } else {
+        Swal.fire({ icon: "error", title: "Error!", text: res.message });
+      }
+    } catch (err: any) {
+      Swal.fire({ icon: "error", title: "Error!", text: err.message });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleDelete = async (item: inventoryApi.UnitItem) => {
+    const result = await Swal.fire({ title: "Delete Unit?", text: `"${item.name}" will be permanently deleted.`, icon: "warning", showCancelButton: true, confirmButtonColor: "#d33", confirmButtonText: "Delete" });
+    if (!result.isConfirmed) return;
+    try {
+      const res = await inventoryApi.deleteUnit(item.id, branchId);
+      if (res.success) {
+        Swal.fire({ icon: "success", title: "Deleted!", text: res.message, showConfirmButton: false, timer: 1500 });
+        fetchData();
+      } else {
+        Swal.fire({ icon: "error", title: "Error!", text: (res as any).message });
+      }
+    } catch (err: any) {
+      Swal.fire({ icon: "error", title: "Error!", text: err.message });
+    }
+  };
+
+  const filtered = items.filter(i =>
+    i.name.toLowerCase().includes(search.toLowerCase()) ||
+    i.code.toLowerCase().includes(search.toLowerCase())
+  );
+
+  return (
+    <DashboardLayout mainContent={
+      <div className="bg-gradient-to-br from-gray-100 to-orange-50 p-4 sm:p-6 lg:p-8">
+        <div className="w-full space-y-6">
+          {/* Header */}
+          <div className="bg-white rounded-xl shadow-lg border border-gray-200 p-6">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 bg-gradient-to-r from-orange-500 to-amber-500 rounded-lg flex items-center justify-center">
+                  <FaRuler className="text-white text-xl" />
+                </div>
+                <div>
+                  <h1 className="text-2xl font-bold bg-gradient-to-r from-gray-800 to-gray-600 bg-clip-text text-transparent">Units of Measure</h1>
+                  <p className="text-gray-600 mt-1 text-sm">Manage measurement units for inventory items</p>
+                </div>
+              </div>
+              <button onClick={() => navigate('/dashboard')} className="flex items-center gap-2 px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition-all font-medium text-sm">
+                <FaArrowLeft className="text-sm" /> Back to Dashboard
+              </button>
+            </div>
+          </div>
+
+          {/* Add/Edit Form */}
+          <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+            <div className="bg-gradient-to-r from-orange-50 to-amber-50 border-b border-gray-200 p-4 flex items-center gap-3">
+              <div className="w-8 h-8 bg-gradient-to-r from-orange-500 to-amber-500 rounded-full flex items-center justify-center">
+                <FaPlus className="text-white text-sm" />
+              </div>
+              <h2 className="text-lg font-semibold text-gray-800">{editItem ? "Edit Unit" : "Add Unit"}</h2>
+            </div>
+            <form className="p-6" onSubmit={handleSave}>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Code <span className="text-red-500">*</span></label>
+                  <input autoFocus type="text" value={form.code} onChange={e => setForm(f => ({ ...f, code: e.target.value.toUpperCase() }))} required maxLength={20} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none font-mono uppercase" placeholder="KG" />
+                </div>
+                <div>
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">Name <span className="text-red-500">*</span></label>
+                  <input type="text" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} required maxLength={100} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-orange-500 focus:ring-2 focus:ring-orange-100 outline-none" placeholder="Kilogram" />
+                </div>
+                <div className="flex items-end gap-3">
+                  <label className="flex items-center gap-2 cursor-pointer mb-2">
+                    <input type="checkbox" checked={form.isactive} onChange={e => setForm(f => ({ ...f, isactive: e.target.checked }))} className="w-4 h-4 accent-orange-600" />
+                    <span className="text-sm font-semibold text-gray-700">Active</span>
+                  </label>
+                  <button type="submit" disabled={saving} className="flex-1 py-2 bg-gradient-to-r from-orange-500 to-amber-500 text-white rounded-lg font-semibold hover:from-orange-600 hover:to-amber-600 disabled:opacity-60 transition-all">
+                    {saving ? "Saving..." : editItem ? "Update" : "Save"}
+                  </button>
+                  {editItem && (
+                    <button type="button" onClick={openAdd} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-sm">Cancel</button>
+                  )}
+                </div>
+              </div>
+            </form>
+          </div>
+
+          {/* List */}
+          <div className="bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden">
+            <div className="p-4 border-b border-gray-100 flex items-center gap-3">
+              <FaSearch className="text-gray-400" />
+              <input type="text" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search by name or code..." className="flex-1 outline-none text-sm text-gray-700" />
+              <span className="text-xs text-gray-500">{filtered.length} records</span>
+            </div>
+            {loading ? (
+              <div className="p-8 text-center text-gray-400">Loading...</div>
+            ) : filtered.length === 0 ? (
+              <div className="p-8 text-center text-gray-400">No units found.</div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse border border-gray-200">
+                  <thead className="bg-gray-50">
+                    <tr>
+                      <th className="px-4 py-3 text-left font-semibold text-gray-600 border border-gray-200">#</th>
+                      <th className="px-4 py-3 text-left font-semibold text-gray-600 border border-gray-200">Code</th>
+                      <th className="px-4 py-3 text-left font-semibold text-gray-600 border border-gray-200">Name</th>
+                      <th className="px-4 py-3 text-center font-semibold text-gray-600 border border-gray-200">Status</th>
+                      <th className="px-4 py-3 text-center font-semibold text-gray-600 border border-gray-200">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((item, idx) => (
+                      <tr key={item.id} className="hover:bg-gray-50 transition-colors">
+                        <td className="px-4 py-3 text-gray-500 border border-gray-100">{idx + 1}</td>
+                        <td className="px-4 py-3 font-mono font-semibold text-gray-700 border border-gray-100">{item.code}</td>
+                        <td className="px-4 py-3 font-medium text-gray-800 border border-gray-100">{item.name}</td>
+                        <td className="px-4 py-3 text-center border border-gray-100">
+                          <span className={`px-2 py-1 rounded-full text-xs font-semibold ${item.isactive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+                            {item.isactive ? "Active" : "Inactive"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 border border-gray-100">
+                          <div className="flex items-center justify-center gap-2">
+                            <button onClick={() => openEdit(item)} className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"><FaEdit /></button>
+                            <button onClick={() => handleDelete(item)} className="p-2 text-red-500 hover:bg-red-50 rounded-lg transition-colors"><FaTrash /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    } />
+  );
+};
+
+export default UnitOperations;

@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   Receipt,
   Wallet,
+  Package,
 } from "lucide-react";
 import { useNavigate, useLocation } from "react-router-dom";
 import Header from "../components/HeaderLandingPage";
@@ -101,6 +102,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
   const showBankFD      = useSelector((state: RootState) => state.user.showBankFDModule);
   const showPayroll     = useSelector((state: RootState) => state.user.showPayrollModule);
   const showAgent       = useSelector((state: RootState) => state.user.showAgentModule);
+  const showInventory   = useSelector((state: RootState) => state.user.showInventoryModule);
   useBrowserNavigationControl(true);
 
   // Heartbeat: validates session every 15 s — displaced sessions are caught promptly
@@ -160,6 +162,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
               showBankFDModule: suRes?.data?.showBankFDModule ?? false,
               showPayrollModule: suRes?.data?.showPayrollModule ?? false,
               showAgentModule: suRes?.data?.showAgentModule ?? false,
+              showInventoryModule: suRes?.data?.enableInventoryModule ?? false,
             }),
           );
         } else {
@@ -451,6 +454,24 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
       ],
     },
     {
+      icon: <Package size={18} />,
+      label: "Inventory",
+      hasSubItems: true,
+      inventoryOnly: true,
+      subItems: [
+        {
+          label: "Masters",
+          path: "",
+          subItems: [
+            { label: "Locations",        path: "/inventory-locations" },
+            { label: "Stock Groups",     path: "/stock-groups" },
+            { label: "Units of Measure", path: "/units" },
+            { label: "Item Master",      path: "/item-master" },
+          ],
+        },
+      ],
+    },
+    {
       icon: <BarChart2 size={18} />,
       label: "Reports",
       hasSubItems: true,
@@ -583,7 +604,8 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
         (!item.ibOnly       || ibEnabled)    &&
         (!item.bankFdOnly   || showBankFD)   &&
         (!item.payrollOnly  || showPayroll)  &&
-        (!item.agentOnly    || showAgent)
+        (!item.agentOnly    || showAgent)    &&
+        (!item.inventoryOnly || showInventory)
       )
       .map((item) => ({
         ...item,
