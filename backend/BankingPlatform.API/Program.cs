@@ -72,6 +72,7 @@ builder.Services.AddSingleton<BankingPlatform.API.Service.Migration.MigrationJob
 builder.Services.AddSingleton<BankingPlatform.API.Service.Migration.BackupUploadStore>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Migration.MigrationService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Migration.BackupMigrationService>();
+builder.Services.AddScoped<BankingPlatform.API.Service.Inventory.StockVoucherService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.VoucherPrint.VoucherPrintService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.FDBond.FDBondService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Receipt.ReceiptService>();
@@ -191,6 +192,7 @@ builder.Services.AddScoped<BankingPlatform.API.Service.InterBranch.IBPreMatureSe
 builder.Services.AddScoped<BankingPlatform.API.Service.InterBranch.IBMatureService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.InterBranch.IBRDKistService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.InterBranch.IBLoanRecoveryService>();
+builder.Services.AddScoped<BankingPlatform.API.Service.InterBranch.IBCashService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.MemberPortal.MemberPortalService>();
 
 // Configure CORS with dynamic origins

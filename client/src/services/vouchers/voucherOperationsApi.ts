@@ -59,6 +59,13 @@ export const EDIT_ROUTE_MAP: Record<string, string> = {
   "5-14": "/loan-expense",
   "6-11": "/cash-payment-receipt-voucher",
   "7-12": "/journal-transfer-voucher",
+  "11-64": "/stock-voucher",
+  "11-65": "/stock-voucher",
+  "11-66": "/stock-voucher",
+  "11-67": "/stock-voucher",
+  "11-68": "/stock-voucher",
+  "11-69": "/stock-voucher",
+  "11-70": "/stock-voucher",
 };
 
 class VoucherOperationsApiService extends ApiService {

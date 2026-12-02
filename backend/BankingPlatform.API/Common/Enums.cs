@@ -29,6 +29,7 @@
             OdReserve = 8,
             InterBranch = 9,
             BankFD = 10,
+            Stock = 11,
         }
 
         public enum VoucherSubType
@@ -126,6 +127,20 @@
             IBBrLoanRecStep1 = 58,      // Source Branch: Dr=Cash/Saving (multi), Cr=IB-Ref(HO)
             IBBrLoanRecStep2 = 59,      // HO: Dr=Source-Ref, Cr=Dest-Ref
             IBBrLoanRecStep3 = 60,      // Dest Branch: Dr=HO-Ref, Cr=LoanAccount + interest
+
+            // Branch-to-Branch 3-step cash voucher (always BranchToBranch)
+            IBBrCashStep1  = 61,        // Source Branch: Dr=IB-Ref(HO), Cr=Cash
+            IBBrCashHOStep2 = 62,       // HO: Dr=Source-Ref, Cr=Dest-Ref
+            IBBrCashStep3  = 63,        // Dest Branch: Dr=User-Selected General Acc, Cr=HO-Ref
+
+            // Stock voucher sub-types
+            StockPurchase       = 64,   // Dr=Purchase A/c + Dr=GST Input,  Cr=Party/Cash
+            StockSale           = 65,   // Dr=Party/Cash,  Cr=Sales A/c + Cr=GST Output
+            StockIssue          = 66,   // Dr=Expense A/c, Cr=Purchase A/c (internal use, no GST)
+            StockPurchaseReturn  = 67,   // Reversal of purchase
+            StockSaleReturn     = 68,   // Reversal of sale
+            StockAdjustmentIn   = 69,   // Dr=Stock A/c or Purchase A/c, Cr=Adjustment A/c
+            StockAdjustmentOut  = 70,   // Dr=Adjustment A/c, Cr=Stock A/c or Purchase A/c
         }
 
         public enum VoucherStatus

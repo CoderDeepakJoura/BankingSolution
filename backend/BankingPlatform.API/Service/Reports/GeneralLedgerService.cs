@@ -111,13 +111,18 @@ namespace BankingPlatform.API.Service.Reports
             decimal initial = ob == null ? 0m
                 : (ob.EntryType?.ToUpper() == "DR" ? ob.OpeningAmount : -ob.OpeningAmount);
 
-            // Cumulative balance before fromDate
+            // Cumulative balance before fromDate.
+            // Combined filter: migrated data uses EntryStatus="V"/"A"; new data uses VoucherStatus="V"/"A".
             var priorDr = await _db.vouchercreditdebitdetails.AsNoTracking()
-                .Where(v => v.AccountId == accountId && v.ValueDate < fromDate.Date && v.VoucherEntryType == "Dr")
+                .Where(v => v.BrId == branchId && v.AccountId == accountId
+                    && (v.EntryStatus == "V" || v.EntryStatus == "A" || v.VoucherStatus == "V" || v.VoucherStatus == "A")
+                    && v.ValueDate < fromDate.Date && v.VoucherEntryType == "Dr")
                 .SumAsync(v => (decimal?)v.VoucherAmount) ?? 0m;
 
             var priorCr = await _db.vouchercreditdebitdetails.AsNoTracking()
-                .Where(v => v.AccountId == accountId && v.ValueDate < fromDate.Date && v.VoucherEntryType == "Cr")
+                .Where(v => v.BrId == branchId && v.AccountId == accountId
+                    && (v.EntryStatus == "V" || v.EntryStatus == "A" || v.VoucherStatus == "V" || v.VoucherStatus == "A")
+                    && v.ValueDate < fromDate.Date && v.VoucherEntryType == "Cr")
                 .SumAsync(v => (decimal?)v.VoucherAmount) ?? 0m;
 
             decimal openingBalance = initial + priorDr - priorCr;
@@ -127,7 +132,8 @@ namespace BankingPlatform.API.Service.Reports
             var periodEntries = await (
                 from d in _db.vouchercreditdebitdetails.AsNoTracking()
                 join v in _db.voucher.AsNoTracking() on d.VoucherID equals v.Id
-                where d.AccountId == accountId
+                where d.BrId == branchId && d.AccountId == accountId
+                   && (d.EntryStatus == "V" || d.EntryStatus == "A" || d.VoucherStatus == "V" || d.VoucherStatus == "A")
                    && d.ValueDate >= fromDate.Date
                    && d.ValueDate < nextDay
                 orderby d.ValueDate, v.VoucherNo

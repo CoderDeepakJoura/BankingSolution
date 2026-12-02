@@ -166,6 +166,7 @@ import IBIncomingVouchers from "../pages/interbranch/IBIncomingVouchers";
 import IBLoanAdvancement from "../pages/interbranch/IBLoanAdvancement";
 import IBLoanExpense from "../pages/interbranch/IBLoanExpense";
 import IBIncomingLoanRecovery from "../pages/interbranch/IBIncomingLoanRecovery";
+import IBIncomingCash from "../pages/interbranch/IBIncomingCash";
 import DayBookPage from "../pages/reports/DayBook";
 import CashBookPage from "../pages/reports/CashBook";
 import SavingLedgerPage from "../pages/reports/SavingLedger";
@@ -236,6 +237,8 @@ import InventoryLocationOperations from "../pages/inventory/inventory-location-o
 import StockGroupOperations from "../pages/inventory/stock-group-operations";
 import UnitOperations from "../pages/inventory/unit-operations";
 import ItemMasterOperations from "../pages/inventory/item-master-operations";
+import StockAccountSettings from "../pages/inventory/stock-account-settings";
+import StockVoucher from "../pages/inventory/stock-voucher";
 
 export interface RouteEntry {
   path: string;
@@ -504,6 +507,7 @@ export const ROUTES: RouteEntry[] = [
   { path: "/ib-loan-advancement",             element: <IBLoanAdvancement />,           label: "IB Loan Advancement",      category: "Inter Branch" },
   { path: "/ib-loan-expense",                element: <IBLoanExpense /> },
   { path: "/ib-incoming-loan-recovery",      element: <IBIncomingLoanRecovery />,      label: "IB Incoming Loan Recovery", category: "Inter Branch" },
+  { path: "/ib-incoming-cash",              element: <IBIncomingCash />,              label: "IB Incoming Cash",          category: "Inter Branch" },
 
   // ── Daily Reports ─────────────────────────────────────────────────────────
   { path: "/day-book",                        element: <DayBookPage />,                 label: "Day Book",                 category: "Daily Reports" },
@@ -606,6 +610,8 @@ export const ROUTES: RouteEntry[] = [
   { path: "/stock-groups",                    element: <StockGroupOperations />,        label: "Stock Groups",             category: "Inventory" },
   { path: "/units",                           element: <UnitOperations />,              label: "Units of Measure",         category: "Inventory" },
   { path: "/item-master",                     element: <ItemMasterOperations />,        label: "Item Master",              category: "Inventory" },
+  { path: "/stock-voucher",                   element: <StockVoucher />,               label: "Stock Transactions",       category: "Inventory" },
+  { path: "/stock-account-settings",          element: <StockAccountSettings />,       label: "Stock Account Settings",   category: "Inventory" },
 ];
 
 /** All searchable screens for the header search bar. Imported from screenList to avoid circular deps. */

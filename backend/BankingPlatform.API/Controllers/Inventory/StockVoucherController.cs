@@ -1,0 +1,107 @@
+using BankingPlatform.API.DTO.Inventory;
+using BankingPlatform.API.Service.Inventory;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BankingPlatform.API.Controllers.Inventory;
+
+[Route("api/[controller]")]
+[ApiController]
+[Authorize]
+public class StockVoucherController : ControllerBase
+{
+    private readonly StockVoucherService _svc;
+    private readonly ILogger<StockVoucherController> _logger;
+
+    public StockVoucherController(StockVoucherService svc, ILogger<StockVoucherController> logger)
+    {
+        _svc = svc;
+        _logger = logger;
+    }
+
+    // ── Account Settings ──────────────────────────────────────────────────────
+
+    [HttpGet("settings/{branchId}")]
+    public async Task<IActionResult> GetSettings(int branchId)
+    {
+        var dto = await _svc.GetSettingsAsync(branchId);
+        return Ok(new { Success = true, Data = dto });
+    }
+
+    [HttpPost("settings")]
+    public async Task<IActionResult> SaveSettings([FromBody] StockAccountSettingsDTO dto)
+    {
+        await _svc.SaveSettingsAsync(dto);
+        return Ok(new { Success = true });
+    }
+
+    // ── Voucher CRUD ──────────────────────────────────────────────────────────
+
+    [HttpPost("save")]
+    public async Task<IActionResult> Save([FromBody] StockVoucherSaveDTO dto)
+    {
+        try
+        {
+            var (result, voucherNo) = await _svc.SaveAsync(dto);
+            if (result != "success")
+                return BadRequest(new { Success = false, Message = result });
+            return Ok(new { Success = true, Message = $"Voucher saved successfully with voucher no. {voucherNo}" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving stock voucher");
+            return StatusCode(500, new { Success = false, Message = ex.Message });
+        }
+    }
+
+    [HttpGet("{voucherId}/{branchId}")]
+    public async Task<IActionResult> GetById(int voucherId, int branchId)
+    {
+        var dto = await _svc.GetByIdAsync(voucherId, branchId);
+        if (dto == null) return NotFound();
+        return Ok(dto);
+    }
+
+    [HttpPut("{voucherId}")]
+    public async Task<IActionResult> Update(int voucherId, [FromBody] StockVoucherSaveDTO dto)
+    {
+        try
+        {
+            var (result, voucherNo) = await _svc.UpdateAsync(voucherId, dto);
+            if (result != "success")
+                return BadRequest(new { Success = false, Message = result });
+            return Ok(new { Success = true, Message = $"Voucher updated successfully with voucher no. {voucherNo}" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error updating stock voucher {VoucherId}", voucherId);
+            return StatusCode(500, new { Success = false, Message = ex.Message });
+        }
+    }
+
+    [HttpDelete("{voucherId}/{branchId}")]
+    public async Task<IActionResult> Delete(int voucherId, int branchId)
+    {
+        try
+        {
+            var result = await _svc.DeleteAsync(voucherId, branchId);
+            if (result != "success")
+                return BadRequest(new { Success = false, Message = result });
+            return Ok(new { Success = true, Message = "Voucher deleted successfully." });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error deleting stock voucher {VoucherId}", voucherId);
+            return StatusCode(500, new { Success = false, Message = ex.Message });
+        }
+    }
+
+    // ── Stock Balance ─────────────────────────────────────────────────────────
+
+    [HttpGet("balance/{branchId}")]
+    public async Task<IActionResult> GetBalance(int branchId)
+    {
+        var items = await _svc.GetStockBalanceAsync(branchId);
+        return Ok(new { Success = true, Data = items });
+    }
+}

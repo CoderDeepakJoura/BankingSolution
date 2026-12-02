@@ -9,7 +9,7 @@ public class ItemMaster
     public int stockgroupid { get; set; }
     public int unitid { get; set; }
     public string hsncode { get; set; } = "";
-    public int? taxgroupid { get; set; }
+    public int? taxtypeid { get; set; }
     public decimal purchaseprice { get; set; }
     public decimal saleprice { get; set; }
     public decimal minstock { get; set; }

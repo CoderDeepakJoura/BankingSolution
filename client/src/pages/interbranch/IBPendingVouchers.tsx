@@ -26,7 +26,7 @@ const IBPendingVouchers: React.FC = () => {
   const fetchVouchers = useCallback(async () => {
     setLoading(true);
     try {
-      const [savingRes, loanRes, loanExpRes, preMatureRes, matureRes, rdKistRes, loanRecRes] = await Promise.all([
+      const [savingRes, loanRes, loanExpRes, preMatureRes, matureRes, rdKistRes, loanRecRes, cashRes] = await Promise.all([
         ibVoucherApi.getPendingForHO(user.branchid),
         ibVoucherApi.getLoanAdvancementPendingForHO(user.branchid),
         ibVoucherApi.getLoanExpensePendingForHO(user.branchid),
@@ -34,6 +34,7 @@ const IBPendingVouchers: React.FC = () => {
         ibVoucherApi.getMaturePendingForHO(user.branchid),
         ibVoucherApi.getRDKistPendingForHO(user.branchid),
         ibVoucherApi.getLoanRecoveryPendingForHO(user.branchid),
+        ibVoucherApi.getCashPendingForHO(user.branchid),
       ]) as any[];
       const all: IBVoucherListItem[] = [
         ...(savingRes?.success    ? (savingRes.data    ?? []) : []),
@@ -43,6 +44,7 @@ const IBPendingVouchers: React.FC = () => {
         ...(matureRes?.success    ? (matureRes.data    ?? []) : []),
         ...(rdKistRes?.success    ? (rdKistRes.data    ?? []) : []),
         ...(loanRecRes?.success   ? (loanRecRes.data   ?? []) : []),
+        ...(cashRes?.success      ? (cashRes.data      ?? []) : []),
       ];
       setVouchers(all);
       setSelected(prev => prev ? all.find((v: IBVoucherListItem) => v.id === prev.id) ?? null : null);
@@ -61,6 +63,7 @@ const IBPendingVouchers: React.FC = () => {
   const isMature     = (v: IBVoucherListItem) => v.voucherType === "IBMatureFD" || v.voucherType === "IBMatureRD";
   const isRDKist     = (v: IBVoucherListItem) => v.voucherType === "IBRDKist";
   const isLoanRec    = (v: IBVoucherListItem) => v.voucherType === "IBLoanRecovery";
+  const isCash       = (v: IBVoucherListItem) => v.voucherType === "IBCash";
 
   const handleConfirm = async () => {
     if (!selected) return;
@@ -90,7 +93,9 @@ const IBPendingVouchers: React.FC = () => {
                 ? await ibVoucherApi.confirmRDKistStep2(selected.id, payload) as any
                 : isLoanRec(selected)
                   ? await ibVoucherApi.confirmLoanRecoveryStep2(selected.id, payload) as any
-                  : await ibVoucherApi.confirmStep2(selected.id, payload) as any;
+                  : isCash(selected)
+                    ? await ibVoucherApi.confirmCashStep2(selected.id, payload) as any
+                    : await ibVoucherApi.confirmStep2(selected.id, payload) as any;
       if (res.success) {
         await Swal.fire({ icon: "success", title: "Settled!", text: res.message, confirmButtonColor: "#10b981" });
         setSelected(null);
@@ -232,9 +237,11 @@ const IBPendingVouchers: React.FC = () => {
                                       ? `HO settlement for IB RD Kist of ₹${v.amount.toFixed(2)} from ${fromBr} to ${destBr} for A/C ${v.destAccNo} (${v.destAccName})`
                                       : isLoanRecV
                                         ? `HO settlement for IB loan recovery of ₹${v.amount.toFixed(2)} from ${fromBr} to ${destBr} for loan A/C ${v.destAccNo} (${v.destAccName})`
-                                        : isWdl
-                                          ? `HO settlement for IB withdrawal of ₹${v.amount.toFixed(2)} from ${destBr} to ${fromBr} for A/C ${v.destAccNo} (${v.destAccName})`
-                                          : `HO settlement for IB deposit of ₹${v.amount.toFixed(2)} from ${fromBr} to ${destBr} for A/C ${v.destAccNo} (${v.destAccName})`;
+                                        : v.voucherType === "IBCash"
+                                          ? `HO settlement for IB cash voucher of ₹${v.amount.toFixed(2)} from ${fromBr} to ${destBr}`
+                                          : isWdl
+                                            ? `HO settlement for IB withdrawal of ₹${v.amount.toFixed(2)} from ${destBr} to ${fromBr} for A/C ${v.destAccNo} (${v.destAccName})`
+                                            : `HO settlement for IB deposit of ₹${v.amount.toFixed(2)} from ${fromBr} to ${destBr} for A/C ${v.destAccNo} (${v.destAccName})`;
                             setNarration(narText);
                           }}
                           className={`w-full text-left px-5 py-4 hover:bg-emerald-50 transition-colors flex items-start justify-between gap-3 ${

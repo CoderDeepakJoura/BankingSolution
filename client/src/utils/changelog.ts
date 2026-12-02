@@ -15,6 +15,29 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.24",
+    date: "2026-12-02",
+    changes: [
+      { type: "new", text: "Stock Voucher: Modify support added — all 7 stock voucher subtypes (Purchase, Sale, Purchase Return, Sale Return, Issue, Adjustment In, Adjustment Out) can now be edited from Voucher Search" },
+      { type: "improvement", text: "Stock Account Settings: redesigned with section cards matching the Settings Master layout — cleaner separation of Required and Optional account groups" },
+      { type: "improvement", text: "Stock Voucher: redesigned to match Cash Payment / Receipt Voucher style — gradient header strip, item row cards with blue row-number circles, 3-tile summary panel" },
+      { type: "fix", text: "General Ledger: fixed cross-branch data contamination — prior and period entries now correctly filtered to the user's branch only" },
+      { type: "fix", text: "General Ledger: status filter now covers both migrated CSAS data (EntryStatus V/A) and new data (VoucherStatus V/A) so opening balance and transactions are computed correctly" },
+      { type: "fix", text: "Stock Voucher delete: stockvoucherdetail rows are now cleaned up before the parent voucher is removed, preventing orphan records" },
+    ],
+  },
+  {
+    version: "1.1.23",
+    date: "2026-11-30",
+    changes: [
+      { type: "new", text: "Inter-Branch Cash Voucher (IB Cash): source branch can now send cash to another branch via a 3-step BranchToBranch flow — Step 1 at source (Dr IB-Ref, Cr Cash), Step 2 at HO (Dr Source-Ref, Cr Dest-Ref), Step 3 at destination (Dr user-selected General account, Cr HO-Ref)" },
+      { type: "new", text: "IB Cash Step 3 completion page: destination branch operators see incoming cash vouchers and select the General account to debit, completing the transfer" },
+      { type: "improvement", text: "IB Pending Vouchers (HO): now also shows IBCash Step 2 settlements alongside all other inter-branch voucher types" },
+      { type: "improvement", text: "Notification bell: routes IBCash incoming items to the dedicated IB Incoming Cash page" },
+      { type: "improvement", text: "Cash Voucher: added Destination Branch selector — when a destination branch is chosen the voucher automatically becomes an IB Cash Step 1 voucher; normal (non-IB) cash vouchers are unaffected" },
+    ],
+  },
+  {
     version: "1.1.22",
     date: "2026-11-29",
     changes: [

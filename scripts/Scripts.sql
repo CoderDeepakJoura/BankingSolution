@@ -2266,7 +2266,7 @@ CREATE TABLE IF NOT EXISTS itemmaster (
     stockgroupid    INTEGER       NOT NULL DEFAULT 0,
     unitid          INTEGER       NOT NULL DEFAULT 0,
     hsncode         VARCHAR(20)   NOT NULL DEFAULT '',
-    taxgroupid      INTEGER,
+    taxtypeid       INTEGER,
     purchaseprice   NUMERIC(18,4) NOT NULL DEFAULT 0,
     saleprice       NUMERIC(18,4) NOT NULL DEFAULT 0,
     minstock        NUMERIC(18,3) NOT NULL DEFAULT 0,
@@ -2628,3 +2628,45 @@ ALTER TABLE ibvoucherexpensedetail ADD COLUMN IF NOT EXISTS craccounttypeid   IN
 
 -- autodebitaccount incremental columns
 ALTER TABLE autodebitaccount ADD COLUMN IF NOT EXISTS savingaccountid INTEGER NULL;
+
+-- itemmaster: rename taxgroupid -> taxtypeid (now binds to specific tax rate, not tax group)
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'itemmaster' AND column_name = 'taxgroupid') THEN
+        ALTER TABLE itemmaster RENAME COLUMN taxgroupid TO taxtypeid;
+    END IF;
+END $$;
+
+-- Stock Voucher module tables
+CREATE TABLE IF NOT EXISTS stockaccountsettings (
+    id              SERIAL PRIMARY KEY,
+    branchid        INTEGER NOT NULL,
+    purchaseaccid   INTEGER NOT NULL DEFAULT 0,
+    salesaccid      INTEGER NOT NULL DEFAULT 0,
+    issueaccid      INTEGER NOT NULL DEFAULT 0,
+    adjustmentaccid INTEGER NOT NULL DEFAULT 0,
+    UNIQUE (branchid)
+);
+
+CREATE TABLE IF NOT EXISTS stockvoucherdetail (
+    id          SERIAL PRIMARY KEY,
+    branchid    INTEGER         NOT NULL,
+    voucherid   INTEGER         NOT NULL,
+    itemid      INTEGER         NOT NULL,
+    locationid  INTEGER,
+    qty         NUMERIC(18,4)   NOT NULL DEFAULT 0,
+    rate        NUMERIC(18,4)   NOT NULL DEFAULT 0,
+    amount      NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    taxtypeid   INTEGER,
+    taxamount   NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    netamount   NUMERIC(18,2)   NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS itemopeningstock (
+    id          SERIAL PRIMARY KEY,
+    branchid    INTEGER         NOT NULL,
+    itemid      INTEGER         NOT NULL,
+    locationid  INTEGER,
+    qty         NUMERIC(18,4)   NOT NULL DEFAULT 0,
+    value       NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    CONSTRAINT uq_itemopeningstock_item_loc UNIQUE (branchid, itemid, locationid)
+);

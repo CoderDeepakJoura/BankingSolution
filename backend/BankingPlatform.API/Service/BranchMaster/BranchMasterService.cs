@@ -4,6 +4,12 @@ using BankingPlatform.API.DTO.BranchMaster;
 using BankingPlatform.Infrastructure;
 using BankingPlatform.Infrastructure.Models;
 using BankingPlatform.Infrastructure.Models.AccHeads;
+using BankingPlatform.Infrastructure.Models.BranchSessions;
+using BankingPlatform.Infrastructure.Models.BranchWiseRule;
+using BankingPlatform.Infrastructure.Models.ProductMasters.FD;
+using BankingPlatform.Infrastructure.Models.ProductMasters.Loan;
+using BankingPlatform.Infrastructure.Models.ProductMasters.RD;
+using BankingPlatform.Infrastructure.Models.ProductMasters.Saving;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -55,6 +61,8 @@ namespace BankingPlatform.API.Service
                 await _context.SaveChangesAsync();
 
                 await SeedDefaultAccountHeadsAsync(branchEntity.id);
+                await SeedProductsFromSourceBranchAsync(branchEntity.id);
+                await SeedFirstSessionAsync(branchEntity.id);
 
                 var superuserInfo = await _context.user.AsNoTracking().FirstOrDefaultAsync(x => x.issu == 1);
                 if (superuserInfo != null)
@@ -195,6 +203,433 @@ namespace BankingPlatform.API.Service
             entity.branchmaster_stateid = dto.StateId;
 
             return entity;
+        }
+
+        // ── Session seeding ──────────────────────────────────────────────────────────
+        // Creates one session for the new branch based on the HO's current session year
+        // so a branch created while HO is in 2026-2027 starts in 2026-2027, not 2018-2019.
+        private async Task SeedFirstSessionAsync(int newBranchId)
+        {
+            // Find the HO/main branch's current session to get the correct fiscal year
+            var hoSession = await _context.branchsession
+                .AsNoTracking()
+                .Where(s => s.iscurrent)
+                .OrderByDescending(s => s.sessionfrom)
+                .FirstOrDefaultAsync();
+
+            int fromYear, toYear;
+            if (hoSession != null)
+            {
+                fromYear = hoSession.sessionfrom;
+                toYear   = hoSession.sessionto;
+            }
+            else
+            {
+                // Fallback: derive from today (Indian fiscal year: April–March)
+                var today = DateTime.Today;
+                fromYear = today.Month >= 4 ? today.Year : today.Year - 1;
+                toYear   = fromYear + 1;
+            }
+
+            var session = new BranchSession
+            {
+                branchid    = newBranchId,
+                sessionfrom = fromYear,
+                sessionto   = toYear,
+                fromdate    = new DateTime(fromYear, 4, 1),
+                todate      = new DateTime(toYear,   3, 31),
+                iscurrent   = true,
+                isfirst     = true,
+            };
+            await _context.branchsession.AddAsync(session);
+            await _context.SaveChangesAsync();
+        }
+
+        // ── Product seeding ───────────────────────────────────────────────────────────
+        // Copies all Saving / FD / RD / Loan products (with their sub-tables and
+        // branch-wise rules) from the HO/main branch to the new branch.
+        // All IDs are auto-generated; foreign-key references are remapped via dictionaries.
+        private async Task SeedProductsFromSourceBranchAsync(int newBranchId)
+        {
+            // Pick source: main branch first, otherwise the branch with the most products
+            var sourceBranchId = await _context.branchmaster
+                .AsNoTracking()
+                .Where(b => b.id != newBranchId)
+                .OrderByDescending(b => b.branchmaster_ismainbranch)
+                .Select(b => (int?)b.id)
+                .FirstOrDefaultAsync();
+
+            if (sourceBranchId == null) return; // only branch in the system — nothing to copy
+
+            int src = sourceBranchId.Value;
+
+            await SeedSavingProductsAsync(src, newBranchId);
+            await SeedFDProductsAsync(src, newBranchId);
+            await SeedRDProductsAsync(src, newBranchId);
+            await SeedLoanProductsAsync(src, newBranchId);
+        }
+
+        // ── Saving ───────────────────────────────────────────────────────────────────
+        private async Task SeedSavingProductsAsync(int src, int dst)
+        {
+            var products = await _context.savingproduct.AsNoTracking()
+                .Where(p => p.BranchId == src).ToListAsync();
+            if (!products.Any()) return;
+
+            var idMap = new Dictionary<int, int>(); // oldId → newId
+
+            foreach (var p in products)
+            {
+                var oldId = p.Id;
+                var newP  = new SavingProduct
+                {
+                    BranchId     = dst,
+                    ProductName  = p.ProductName,
+                    ProductCode  = p.ProductCode,
+                    EffectiveFrom = p.EffectiveFrom,
+                    EffectiveTill = p.EffectiveTill,
+                    IsNomineeMandatoryInAccMasters = p.IsNomineeMandatoryInAccMasters,
+                };
+                await _context.savingproduct.AddAsync(newP);
+                await _context.SaveChangesAsync();
+                idMap[oldId] = newP.Id;
+            }
+
+            // Rules
+            var rules = await _context.savingproductrules.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingsProductId)).ToListAsync();
+            foreach (var r in rules)
+                await _context.savingproductrules.AddAsync(new SavingsProductRules
+                {
+                    BranchId = dst, SavingsProductId = idMap[r.SavingsProductId],
+                    AcStatementFrequency = r.AcStatementFrequency, AcRetentionDays = r.AcRetentionDays,
+                    MinBalanceAmt = r.MinBalanceAmt, CreatedDate = DateTime.Now,
+                });
+
+            // Interest rules
+            var intRules = await _context.savingproductinterestrules.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingsProductId)).ToListAsync();
+            foreach (var r in intRules)
+                await _context.savingproductinterestrules.AddAsync(new SavingsProductInterestRules
+                {
+                    BranchId = dst, SavingsProductId = idMap[r.SavingsProductId],
+                    ApplicableDate = r.ApplicableDate, RateAppliedMethod = r.RateAppliedMethod,
+                    IntApplicableDate = r.IntApplicableDate, CalculationMethod = r.CalculationMethod,
+                    InterestRateMinValue = r.InterestRateMinValue, InterestRateMaxValue = r.InterestRateMaxValue,
+                    InterestVariationMinValue = r.InterestVariationMinValue, InterestVariationMaxValue = r.InterestVariationMaxValue,
+                    MinPostingIntAmt = r.MinPostingIntAmt, MinBalForPosting = r.MinBalForPosting,
+                    IntPostingInterval = r.IntPostingInterval, IntPostingDate = r.IntPostingDate,
+                    CompoundInterval = r.CompoundInterval, IntCompoundDate = r.IntCompoundDate,
+                    ActionOnIntPosting = r.ActionOnIntPosting,
+                });
+
+            // Posting heads
+            var postHeads = await _context.savingproductpostingheads.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingsProductId)).ToListAsync();
+            foreach (var r in postHeads)
+                await _context.savingproductpostingheads.AddAsync(new SavingsProductPostingHeads
+                {
+                    BranchId = dst, SavingsProductId = idMap[r.SavingsProductId],
+                    PrincipalBalHeadCode = r.PrincipalBalHeadCode,
+                    SuspendedBalHeadCode = r.SuspendedBalHeadCode,
+                    IntPayableHeadCode   = r.IntPayableHeadCode,
+                });
+
+            // Branch-wise rule
+            var bwr = await _context.savingproductbranchwiserule.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingProductId)).ToListAsync();
+            foreach (var r in bwr)
+                await _context.savingproductbranchwiserule.AddAsync(new SavingProductBranchWiseRule
+                {
+                    BranchId = dst, SavingProductId = idMap[r.SavingProductId],
+                    intexpaccount = r.intexpaccount,
+                    depwithdrawlimitinterval = r.depwithdrawlimitinterval,
+                    depwithdrawlimit = r.depwithdrawlimit,
+                    DaysInAYear = r.DaysInAYear,
+                });
+
+            await _context.SaveChangesAsync();
+        }
+
+        // ── FD ────────────────────────────────────────────────────────────────────────
+        private async Task SeedFDProductsAsync(int src, int dst)
+        {
+            var products = await _context.fdproduct.AsNoTracking()
+                .Where(p => p.BranchId == src).ToListAsync();
+            if (!products.Any()) return;
+
+            var idMap = new Dictionary<int, int>();
+
+            foreach (var p in products)
+            {
+                var oldId = p.Id;
+                var newP  = new FDProduct
+                {
+                    BranchId = dst,
+                    ProductName  = p.ProductName,
+                    ProductCode  = p.ProductCode,
+                    EffectiveFrom = p.EffectiveFrom,
+                    EffectiveTill = p.EffectiveTill,
+                    IsSeparateFdAccountAllowed = p.IsSeparateFdAccountAllowed,
+                };
+                await _context.fdproduct.AddAsync(newP);
+                await _context.SaveChangesAsync();
+                idMap[oldId] = newP.Id;
+            }
+
+            // Rules
+            var rules = await _context.fdproductrules.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in rules)
+                await _context.fdproductrules.AddAsync(new FDProductRules
+                {
+                    BranchId = dst, ProductId = idMap[r.ProductId],
+                    IntAccountType = r.IntAccountType,
+                    FdMaturityReminderInMonths = r.FdMaturityReminderInMonths,
+                    FdMaturityReminderInDays = r.FdMaturityReminderInDays,
+                });
+
+            // Interest rules
+            var intRules = await _context.fdproductinterestrules.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in intRules)
+                await _context.fdproductinterestrules.AddAsync(new FDProductInterestRules
+                {
+                    BranchId = dst, ProductId = idMap[r.ProductId],
+                    ApplicableDate = r.ApplicableDate, InterestApplicableOn = r.InterestApplicableOn,
+                    InterestRateMinValue = r.InterestRateMinValue, InterestRateMaxValue = r.InterestRateMaxValue,
+                    InterestVariationMinValue = r.InterestVariationMinValue, InterestVariationMaxValue = r.InterestVariationMaxValue,
+                    ActionOnIntPosting = r.ActionOnIntPosting,
+                    PostMaturityIntRateCalculationType = r.PostMaturityIntRateCalculationType,
+                    PrematurityCalculationType = r.PrematurityCalculationType,
+                    MaturityDueNoticeInDays = r.MaturityDueNoticeInDays,
+                    IntPostingInterval = r.IntPostingInterval, IntPostingDate = r.IntPostingDate,
+                });
+
+            // Posting heads
+            var postHeads = await _context.fdproductpostingheads.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in postHeads)
+                await _context.fdproductpostingheads.AddAsync(new FDProductPostingHeads
+                {
+                    BranchId = dst, ProductId = idMap[r.ProductId],
+                    PrincipalBalHeadCode = r.PrincipalBalHeadCode,
+                    SuspendedBalHeadCode = r.SuspendedBalHeadCode,
+                    IntPayableHeadCode   = r.IntPayableHeadCode,
+                });
+
+            // Branch-wise rule
+            var bwr = await _context.fdproductbranchwiserule.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.FDProductId)).ToListAsync();
+            foreach (var r in bwr)
+                await _context.fdproductbranchwiserule.AddAsync(new FDProductBranchWiseRule
+                {
+                    BranchId = dst, FDProductId = idMap[r.FDProductId],
+                    InterestCalculationMethod = r.InterestCalculationMethod,
+                    DaysInAYear = r.DaysInAYear,
+                    AccNoGeneration = r.AccNoGeneration,
+                    IntExpenseAccount = r.IntExpenseAccount,
+                    ClosingChargesAccount = r.ClosingChargesAccount,
+                    IntPayableAccount = r.IntPayableAccount,
+                });
+
+            await _context.SaveChangesAsync();
+        }
+
+        // ── RD ────────────────────────────────────────────────────────────────────────
+        private async Task SeedRDProductsAsync(int src, int dst)
+        {
+            var products = await _context.rdproduct.AsNoTracking()
+                .Where(p => p.BrId == src).ToListAsync();
+            if (!products.Any()) return;
+
+            var idMap = new Dictionary<int, int>();
+
+            foreach (var p in products)
+            {
+                var oldId = p.Id;
+                var newP  = new RDProduct
+                {
+                    BrId = dst,
+                    ProductName   = p.ProductName,
+                    ProductNameSL = p.ProductNameSL,
+                    ProductCode   = p.ProductCode,
+                    EffectiveFrom = p.EffectiveFrom,
+                };
+                await _context.rdproduct.AddAsync(newP);
+                await _context.SaveChangesAsync();
+                idMap[oldId] = newP.Id;
+            }
+
+            // Definition
+            var defs = await _context.rdproductdefinition.AsNoTracking()
+                .Where(r => r.BrId == src && r.RDProductId.HasValue && idMap.ContainsKey(r.RDProductId.Value)).ToListAsync();
+            foreach (var r in defs)
+                await _context.rdproductdefinition.AddAsync(new RDProductDefinition
+                {
+                    BrId = dst, RDProductId = idMap[r.RDProductId!.Value],
+                    DocPlanId = r.DocPlanId,
+                    MinPeriodLimitMonths = r.MinPeriodLimitMonths,
+                    MaxPeriodLimitMonths = r.MaxPeriodLimitMonths,
+                });
+
+            // Interest rules
+            var intRules = await _context.rdproductinterestrules.AsNoTracking()
+                .Where(r => r.BrId == src && r.ProductId.HasValue && idMap.ContainsKey(r.ProductId.Value)).ToListAsync();
+            foreach (var r in intRules)
+                await _context.rdproductinterestrules.AddAsync(new RDProductInterestRules
+                {
+                    BrId = dst, ProductId = idMap[r.ProductId!.Value],
+                    Date = r.Date, IntRateFrom = r.IntRateFrom, IntRateTo = r.IntRateTo,
+                    IntVariationForAccLess = r.IntVariationForAccLess, IntVariationForAccExceed = r.IntVariationForAccExceed,
+                    IntPostingInterval = r.IntPostingInterval, IntCompoundingInterval = r.IntCompoundingInterval,
+                    ActOnIntPosting = r.ActOnIntPosting, IntRateOnPreMat = r.IntRateOnPreMat,
+                    PostMaturityIntRate = r.PostMaturityIntRate, MinLockInPerioddays = r.MinLockInPerioddays,
+                });
+
+            // Posting heads
+            var postHeads = await _context.rdproductposting.AsNoTracking()
+                .Where(r => r.BrId == src && r.RDProductId.HasValue && idMap.ContainsKey(r.RDProductId.Value)).ToListAsync();
+            foreach (var r in postHeads)
+                await _context.rdproductposting.AddAsync(new RDProductPosting
+                {
+                    BrId = dst, RDProductId = idMap[r.RDProductId!.Value],
+                    PrincipalBalHeadCode = r.PrincipalBalHeadCode,
+                    IntPayableHeadCode   = r.IntPayableHeadCode,
+                });
+
+            // Branch-wise rule
+            var bwr = await _context.rdproductbranchwiserule.AsNoTracking()
+                .Where(r => r.BrId == src && idMap.ContainsKey(r.RDProductId)).ToListAsync();
+            foreach (var r in bwr)
+                await _context.rdproductbranchwiserule.AddAsync(new RDProductBranchWiseRule
+                {
+                    BrId = dst, RDProductId = idMap[r.RDProductId],
+                    IntFormula = r.IntFormula, AccNoGeneration = r.AccNoGeneration,
+                    PrintCertificate = r.PrintCertificate, IntExpAccId = r.IntExpAccId,
+                    PenaltyIncAccId = r.PenaltyIncAccId, ClosingChargesAcc = r.ClosingChargesAcc,
+                    KistAfterMaturity = r.KistAfterMaturity, PaymentDateType = r.PaymentDateType,
+                    NoOfDayOrMonth = r.NoOfDayOrMonth,
+                });
+
+            await _context.SaveChangesAsync();
+        }
+
+        // ── Loan ──────────────────────────────────────────────────────────────────────
+        private async Task SeedLoanProductsAsync(int src, int dst)
+        {
+            var products = await _context.loanproduct.AsNoTracking()
+                .Where(p => p.BrId == src).ToListAsync();
+            if (!products.Any()) return;
+
+            var idMap = new Dictionary<int, int>();
+
+            foreach (var p in products)
+            {
+                var oldId = p.Id;
+                var newP  = new LoanProduct
+                {
+                    BrId = dst,
+                    Code = p.Code, ProductName = p.ProductName,
+                    NameSL = p.NameSL, EffectiveFrom = p.EffectiveFrom,
+                };
+                await _context.loanproduct.AddAsync(newP);
+                await _context.SaveChangesAsync();
+                idMap[oldId] = newP.Id;
+            }
+
+            // Definition
+            var defs = await _context.loanproductdefinition.AsNoTracking()
+                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in defs)
+                await _context.loanproductdefinition.AddAsync(new LoanProductDefinition
+                {
+                    BrId = dst, ProductId = idMap[r.ProductId],
+                    TypeId = r.TypeId, CategoryId = r.CategoryId, SecurityIds = r.SecurityIds,
+                    SecReviewFreqPeriod = r.SecReviewFreqPeriod, DocPlanId = r.DocPlanId,
+                    IntSchedule = r.IntSchedule, IntFormulae = r.IntFormulae,
+                    ActOnIntPosting = r.ActOnIntPosting, IntCalcMethod = r.IntCalcMethod,
+                });
+
+            // Advancement — need a sub-id map for MarginMoneyRule
+            var advIdMap = new Dictionary<int, int>();
+            var advs = await _context.loanproductadvancement.AsNoTracking()
+                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in advs)
+            {
+                var oldAdvId = r.Id;
+                var newAdv   = new LoanProductAdvancement
+                {
+                    BrId = dst, ProductId = idMap[r.ProductId],
+                    DisbursmentMode = r.DisbursmentMode, MaxNoofDisbursments = r.MaxNoofDisbursments,
+                    MinLoanAmount = r.MinLoanAmount, MaxLoanAmount = r.MaxLoanAmount,
+                    IsShareMoneyReq = r.IsShareMoneyReq, LoanPeriodType = r.LoanPeriodType,
+                    OverDraftLimit = r.OverDraftLimit,
+                    LoanAmtPerOnSecurityRD = r.LoanAmtPerOnSecurityRD,
+                    LoanAmtPerOnSecurityFD = r.LoanAmtPerOnSecurityFD,
+                };
+                await _context.loanproductadvancement.AddAsync(newAdv);
+                await _context.SaveChangesAsync();
+                advIdMap[oldAdvId] = newAdv.Id;
+            }
+
+            // MarginMoneyRule — references AdvId
+            var mmRules = await _context.loanproductmarginmoneyrule.AsNoTracking()
+                .Where(r => r.BrId == src && advIdMap.ContainsKey(r.AdvId)).ToListAsync();
+            foreach (var r in mmRules)
+                await _context.loanproductmarginmoneyrule.AddAsync(new LoanProductMarginMoneyRule
+                {
+                    BrId = dst, AdvId = advIdMap[r.AdvId],
+                    RatioOrPerc = r.RatioOrPerc, LoanProportion = r.LoanProportion,
+                    MarginProportion = r.MarginProportion, MMPercentage = r.MMPercentage,
+                });
+
+            // Posting
+            var posting = await _context.loanproductposting.AsNoTracking()
+                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in posting)
+                await _context.loanproductposting.AddAsync(new LoanProductPosting
+                {
+                    BrId = dst, ProductId = idMap[r.ProductId],
+                    PrincipalBalHeadCode = r.PrincipalBalHeadCode,
+                    MiscIncHeadCode = r.MiscIncHeadCode,
+                    MinBalLeftLimitHeadCode = r.MinBalLeftLimitHeadCode,
+                    MinBalGivenLimitHeadCode = r.MinBalGivenLimitHeadCode,
+                    ExpHeadCode = r.ExpHeadCode,
+                    RecoverableIntHeadCode = r.RecoverableIntHeadCode,
+                });
+
+            // Recovery
+            var recovery = await _context.loanproductrecovery.AsNoTracking()
+                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+            foreach (var r in recovery)
+                await _context.loanproductrecovery.AddAsync(new LoanProductRecovery
+                {
+                    BrId = dst, ProductId = idMap[r.ProductId],
+                    RecoveryMode = r.RecoveryMode, RecoverySeq = r.RecoverySeq,
+                    MinBalLeftLimit = r.MinBalLeftLimit, MinBalGivenLimit = r.MinBalGivenLimit,
+                    ApplyOvrIntOn = r.ApplyOvrIntOn, IntRecoveredInAdvance = r.IntRecoveredInAdvance,
+                    IntPostingInterval = r.IntPostingInterval, StdOverdueOnKistDate = r.StdOverdueOnKistDate,
+                    RecoveryAdjustmentSeq = r.RecoveryAdjustmentSeq,
+                });
+
+            // Branch-wise rule
+            var bwr = await _context.loanproductbranchwiserule.AsNoTracking()
+                .Where(r => r.BranchId == src && idMap.ContainsKey(r.LoanProductId)).ToListAsync();
+            foreach (var r in bwr)
+                await _context.loanproductbranchwiserule.AddAsync(new LoanProductBranchWiseRule
+                {
+                    BranchId = dst, LoanProductId = idMap[r.LoanProductId],
+                    MCLPlanId = r.MCLPlanId, NPAPlanId = r.NPAPlanId, LegalPlanId = r.LegalPlanId,
+                    OperatedBy = r.OperatedBy, AccNoOrNameFirst = r.AccNoOrNameFirst,
+                    TempRecAccId = r.TempRecAccId, CurrentRecoverableIntAcc = r.CurrentRecoverableIntAcc,
+                    IntIncomeAcc = r.IntIncomeAcc, OverdueRecoverableIntAcc = r.OverdueRecoverableIntAcc,
+                    IsApplyOverInt = r.IsApplyOverInt, OVRIntProvAcc = r.OVRIntProvAcc,
+                    IntwrtDepositPledge = r.IntwrtDepositPledge, OVRIntFromOpendate = r.OVRIntFromOpendate,
+                    ActOnExpPosting = r.ActOnExpPosting,
+                });
+
+            await _context.SaveChangesAsync();
         }
 
         private async Task SeedDefaultAccountHeadsAsync(int branchId)

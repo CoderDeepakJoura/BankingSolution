@@ -305,7 +305,7 @@ public class InventoryMasterController : ControllerBase
             .Select(x => new
             {
                 x.id, x.branchid, x.code, x.name, x.stockgroupid, x.unitid,
-                x.hsncode, x.taxgroupid, x.purchaseprice, x.saleprice,
+                x.hsncode, x.taxtypeid, x.purchaseprice, x.saleprice,
                 x.minstock, x.maxstock, x.openingstock, x.openingstockval,
                 x.locationid, x.description, x.isactive
             })
@@ -322,7 +322,7 @@ public class InventoryMasterController : ControllerBase
                 .AnyAsync(x => x.branchid == dto.BranchId && (x.code.ToLower() == dto.Code.Trim().ToLower() || x.name.ToLower() == dto.Name.Trim().ToLower()));
             if (dup) return BadRequest(new ResponseDto { Success = false, Message = "Item code or name already exists." });
 
-            await _db.itemmaster.AddAsync(new ItemMaster
+            var item = new ItemMaster
             {
                 branchid = dto.BranchId,
                 code = dto.Code.Trim(),
@@ -330,7 +330,7 @@ public class InventoryMasterController : ControllerBase
                 stockgroupid = dto.StockGroupId,
                 unitid = dto.UnitId,
                 hsncode = dto.HsnCode?.Trim() ?? "",
-                taxgroupid = dto.TaxGroupId > 0 ? dto.TaxGroupId : null,
+                taxtypeid = dto.TaxTypeId > 0 ? dto.TaxTypeId : null,
                 purchaseprice = dto.PurchasePrice,
                 saleprice = dto.SalePrice,
                 minstock = dto.MinStock,
@@ -340,9 +340,10 @@ public class InventoryMasterController : ControllerBase
                 locationid = dto.LocationId > 0 ? dto.LocationId : null,
                 description = dto.Description?.Trim(),
                 isactive = dto.IsActive
-            });
+            };
+            await _db.itemmaster.AddAsync(item);
             await _db.SaveChangesAsync();
-            return Ok(new ResponseDto { Success = true, Message = "Item saved successfully." });
+            return Ok(new { Success = true, Message = "Item saved successfully.", Data = new { id = item.id } });
         }
         catch (Exception ex)
         {
@@ -368,7 +369,7 @@ public class InventoryMasterController : ControllerBase
             entity.stockgroupid = dto.StockGroupId;
             entity.unitid = dto.UnitId;
             entity.hsncode = dto.HsnCode?.Trim() ?? "";
-            entity.taxgroupid = dto.TaxGroupId > 0 ? dto.TaxGroupId : null;
+            entity.taxtypeid = dto.TaxTypeId > 0 ? dto.TaxTypeId : null;
             entity.purchaseprice = dto.PurchasePrice;
             entity.saleprice = dto.SalePrice;
             entity.minstock = dto.MinStock;
@@ -396,6 +397,10 @@ public class InventoryMasterController : ControllerBase
             var entity = await _db.itemmaster.FindAsync(dto.Id, dto.BranchId);
             if (entity == null) return NotFound(new ResponseDto { Success = false, Message = "Item not found." });
 
+            // Remove opening stock rows first
+            var openingRows = _db.itemopeningstock.Where(x => x.branchid == dto.BranchId && x.itemid == dto.Id);
+            _db.itemopeningstock.RemoveRange(openingRows);
+
             _db.itemmaster.Remove(entity);
             await _db.SaveChangesAsync();
             return Ok(new ResponseDto { Success = true, Message = "Item deleted successfully." });
@@ -403,6 +408,58 @@ public class InventoryMasterController : ControllerBase
         catch (Exception ex)
         {
             await _cf.LogErrors(ex, nameof(DeleteItem), nameof(InventoryMasterController));
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    // ── Item Opening Stock (per-location) ──────────────────────────────────────
+
+    [Authorize, HttpGet("opening_stock/{branchId}/{itemId}")]
+    public async Task<IActionResult> GetOpeningStock(int branchId, int itemId)
+    {
+        var rows = await _db.itemopeningstock.AsNoTracking()
+            .Where(x => x.branchid == branchId && x.itemid == itemId)
+            .Select(x => new { x.id, x.locationid, x.qty, x.value })
+            .ToListAsync();
+        return Ok(new { success = true, data = rows });
+    }
+
+    [Authorize, HttpPost("save_opening_stock"), EnableRateLimiting("Auth")]
+    public async Task<IActionResult> SaveOpeningStock([FromBody] ItemOpeningStockBatchDto dto)
+    {
+        try
+        {
+            // Replace all existing opening stock rows for this item
+            var existing = _db.itemopeningstock
+                .Where(x => x.branchid == dto.BranchId && x.itemid == dto.ItemId);
+            _db.itemopeningstock.RemoveRange(existing);
+
+            foreach (var row in dto.Rows.Where(r => r.Qty > 0 || r.Value > 0))
+            {
+                await _db.itemopeningstock.AddAsync(new ItemOpeningStock
+                {
+                    branchid = dto.BranchId,
+                    itemid = dto.ItemId,
+                    locationid = row.LocationId > 0 ? row.LocationId : null,
+                    qty = row.Qty,
+                    value = row.Value,
+                });
+            }
+
+            // Update the aggregate totals on itemmaster
+            var item = await _db.itemmaster.FindAsync(dto.ItemId, dto.BranchId);
+            if (item != null)
+            {
+                item.openingstock = dto.Rows.Sum(r => r.Qty);
+                item.openingstockval = dto.Rows.Sum(r => r.Value);
+            }
+
+            await _db.SaveChangesAsync();
+            return Ok(new ResponseDto { Success = true, Message = "Opening stock saved successfully." });
+        }
+        catch (Exception ex)
+        {
+            await _cf.LogErrors(ex, nameof(SaveOpeningStock), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
     }
@@ -415,9 +472,11 @@ public record StockGroupDto(int Id, int BranchId, string Code, string Name, int?
 public record UnitDto(int Id, int BranchId, string Code, string Name, bool IsActive);
 public record ItemMasterDto(
     int Id, int BranchId, string Code, string Name,
-    int StockGroupId, int UnitId, string? HsnCode, int? TaxGroupId,
+    int StockGroupId, int UnitId, string? HsnCode, int? TaxTypeId,
     decimal PurchasePrice, decimal SalePrice,
     decimal MinStock, decimal MaxStock,
     decimal OpeningStock, decimal OpeningStockVal,
     int? LocationId, string? Description, bool IsActive);
 public record IdBranchDto(int Id, int BranchId);
+public record ItemOpeningStockRowDto(int? LocationId, decimal Qty, decimal Value);
+public record ItemOpeningStockBatchDto(int BranchId, int ItemId, List<ItemOpeningStockRowDto> Rows);

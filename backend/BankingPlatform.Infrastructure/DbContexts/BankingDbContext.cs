@@ -203,6 +203,9 @@ public partial class BankingDbContext : DbContext
     public virtual DbSet<StockGroup> stockgroup { get; set; }
     public virtual DbSet<Unit> unit { get; set; }
     public virtual DbSet<ItemMaster> itemmaster { get; set; }
+    public virtual DbSet<StockAccountSettings> stockaccountsettings { get; set; }
+    public virtual DbSet<StockVoucherDetail> stockvoucherdetail { get; set; }
+    public virtual DbSet<ItemOpeningStock> itemopeningstock { get; set; }
 
     // ── Audit logging ────────────────────────────────────────────────────────────
 

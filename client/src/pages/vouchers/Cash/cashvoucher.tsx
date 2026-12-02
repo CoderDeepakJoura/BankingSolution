@@ -23,9 +23,10 @@ import commonservice from "../../../services/common/commonservice";
 import cashVoucherApi, {
   CashPaymentReceiptDTO,
 } from "../../../services/vouchers/cash/cashVoucherApi";
+import ibVoucherApi from "../../../services/interbranch/ibVoucherApi";
 import { getFirstSessionFromDate } from "../../../utils/session";
 import { VoucherPreview } from "../../../services/vouchers/voucherOperationsApi";
-import { Pencil, X } from "lucide-react";
+import { Pencil, X, GitMerge } from "lucide-react";
 import { useVoucherPrint } from "../../../hooks/useVoucherPrint";
 import { useReceiptPrint } from "../../../hooks/useReceiptPrint";
 
@@ -130,6 +131,15 @@ const CashPaymentReceiptVoucher: React.FC = () => {
   const [cashAccountId, setCashAccountId] = useState(0);
   const [cashAccountName, setCashAccountName] = useState("");
 
+  // ─── IB Cash state ───────────────────────────────────────────────────────────
+  const ibEnabled = user.enableIBTransactions;
+  const [destBrId, setDestBrId] = useState(0);
+  const [ibAmount, setIbAmount] = useState("");
+  const [ibDrAccId, setIbDrAccId] = useState(0);
+  const [ibDrAccName, setIbDrAccName] = useState("");
+  const [ibMappings, setIbMappings] = useState<{ otherBrId: number; otherBranchCode?: string; otherBranchName?: string; accId: number; accountName?: string }[]>([]);
+  const [allBranches, setAllBranches] = useState<{ value: number; label: string }[]>([]);
+
   const [voucherDate, setVoucherDate] = useState(sessionDate);
   const [narration, setNarration] = useState("");
   const [entries, setEntries] = useState<GridEntry[]>([newEntry()]);
@@ -187,6 +197,52 @@ const CashPaymentReceiptVoucher: React.FC = () => {
     };
     init();
   }, [user.branchid]);
+
+  // ─── IB: load mappings ────────────────────────────────────────────────────────
+
+  useEffect(() => {
+    if (!ibEnabled) return;
+    ibVoucherApi.getOtherBranchAccounts(user.branchid).then((res: any) => {
+      if (res?.success) setIbMappings(res.data ?? []);
+    });
+    if (!user.isMainBranch) {
+      import("../../../services/branch/branchapi").then(({ default: BranchApiService }) => {
+        (BranchApiService.fetchBranches({ searchTerm: "", pageNumber: 1, pageSize: 1000 }, 1) as any).then((res: any) => {
+          if (res.success) {
+            setAllBranches(
+              (res.branches ?? [])
+                .filter((b: any) => b.id !== user.branchid && !b.isMainBranch)
+                .map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}` }))
+            );
+          }
+        });
+      });
+    }
+  }, [user.branchid, ibEnabled]);
+
+  const ibDestBrOptions = user.isMainBranch
+    ? ibMappings.map((m) => ({
+        value: m.otherBrId,
+        label: `${m.otherBranchCode ? m.otherBranchCode + " - " : ""}${m.otherBranchName ?? m.otherBrId}`,
+        accId: m.accId,
+        accountName: m.accountName ?? "",
+      }))
+    : allBranches.map((b) => ({ value: b.value, label: b.label, accId: 0, accountName: "" }));
+
+  const handleDestBrChange = (sel: any) => {
+    const brId = sel ? sel.value : 0;
+    setDestBrId(brId);
+    setIbAmount("");
+    setErrors({});
+    if (user.isMainBranch) {
+      setIbDrAccId(sel ? sel.accId : 0);
+      setIbDrAccName(sel ? (sel.accountName ?? "") : "");
+    } else {
+      const hoRef = ibMappings[0];
+      setIbDrAccId(hoRef?.accId ?? 0);
+      setIbDrAccName(hoRef?.accountName ?? "");
+    }
+  };
 
   // ─── edit mode: restore from VoucherPreview ───────────────────────────────────
 
@@ -407,7 +463,57 @@ const CashPaymentReceiptVoucher: React.FC = () => {
 
   // ─── submit ───────────────────────────────────────────────────────────────────
 
+  const validateIBCash = (): boolean => {
+    const errs: Record<string, string> = {};
+    if (!voucherDate) errs.voucherDate = "Voucher date is required.";
+    if (!destBrId) errs.destBrId = "Select a destination branch.";
+    if (!ibAmount || parseFloat(ibAmount) <= 0) errs.ibAmount = "Enter a valid amount.";
+    if (!ibDrAccId) errs.ibDrAccId = "No IB reference account found for this branch.";
+    setErrors(errs);
+    return Object.keys(errs).length === 0;
+  };
+
   const handleSave = async () => {
+    // ── IB Cash path ─────────────────────────────────────────────────────────
+    if (destBrId > 0) {
+      if (!validateIBCash()) return;
+      setSaving(true);
+      try {
+        const res = await ibVoucherApi.createCashStep1({
+          brId: user.branchid,
+          destBrId,
+          drAccId: ibDrAccId,
+          crAccId: cashAccountId,
+          amount: parseFloat(ibAmount),
+          narration: narration || undefined,
+          voucherDate,
+          workingDate: commonservice.splitDate(user.workingdate) || voucherDate,
+          userId: undefined,
+        }) as any;
+        if (res.success) {
+          await Swal.fire({
+            icon: "success",
+            title: "IB Cash Recorded!",
+            text: res.message || "Inter-branch cash voucher saved successfully.",
+            confirmButtonColor: "#3B82F6",
+          });
+          setDestBrId(0);
+          setIbAmount("");
+          setIbDrAccId(0);
+          setIbDrAccName("");
+          handleReset();
+        } else {
+          throw new Error(res.message || "Failed to save IB cash voucher.");
+        }
+      } catch (error: any) {
+        Swal.fire({ icon: "error", title: "Error!", text: error.message || "Failed to save IB cash voucher.", confirmButtonColor: "#EF4444" });
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
+    // ── Normal cash voucher path ──────────────────────────────────────────────
     if (!validate()) return;
 
     const dto: CashPaymentReceiptDTO = {
@@ -527,6 +633,48 @@ const CashPaymentReceiptVoucher: React.FC = () => {
                 </div>
               </div>
 
+              {/* ── IB Cash Banner ── only non-HO branches can initiate (always BranchToBranch 3-step) */}
+              {ibEnabled && !isEditMode && !user.isMainBranch && (
+                <div className={`px-6 py-3 border-b border-gray-200 ${destBrId > 0 ? "bg-indigo-50" : "bg-gray-50"}`}>
+                  <div className="flex items-center gap-4">
+                    <GitMerge className={`w-4 h-4 flex-shrink-0 ${destBrId > 0 ? "text-indigo-600" : "text-gray-400"}`} />
+                    <div className="flex-1 flex items-center gap-3 flex-wrap">
+                      <span className="text-sm font-medium text-gray-700 flex-shrink-0">Destination Branch</span>
+                      <div className="w-64">
+                        <Select
+                          isClearable
+                          placeholder="Local (no IB)"
+                          options={ibDestBrOptions}
+                          value={ibDestBrOptions.find((o) => o.value === destBrId) || null}
+                          onChange={handleDestBrChange}
+                          styles={{
+                            control: (base: any, state: any) => ({
+                              ...base,
+                              minHeight: "36px",
+                              borderWidth: "2px",
+                              fontSize: "13px",
+                              borderColor: destBrId > 0 ? "#6366f1" : state.isFocused ? "#3b82f6" : "#e5e7eb",
+                              cursor: "pointer",
+                            }),
+                          }}
+                        />
+                      </div>
+                      {destBrId > 0 && (
+                        <span className="text-xs text-indigo-600 font-medium bg-indigo-100 px-2 py-1 rounded">
+                          IB Mode — Step 1 of 3
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  {destBrId > 0 && ibDrAccName && (
+                    <p className="text-xs text-indigo-500 mt-1 ml-7">Dr: {ibDrAccName} (IB Ref A/c)</p>
+                  )}
+                  {destBrId > 0 && !ibDrAccId && (
+                    <p className="text-xs text-red-500 mt-1 ml-7">No IB reference account configured for this branch.</p>
+                  )}
+                </div>
+              )}
+
               {/* ── Form Body ── */}
               <div className="p-6 space-y-6">
 
@@ -593,6 +741,46 @@ const CashPaymentReceiptVoucher: React.FC = () => {
                   </div>
                 </div>
 
+                {/* ── IB Cash Amount (shown in IB mode) ── */}
+                {destBrId > 0 ? (
+                  <div className="bg-indigo-50 border-2 border-indigo-200 rounded-xl p-5 space-y-4">
+                    <div className="flex items-center gap-2 mb-1">
+                      <GitMerge className="w-5 h-5 text-indigo-600" />
+                      <h3 className="text-base font-semibold text-indigo-800">IB Cash Details</h3>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      {/* Amount */}
+                      <div className="flex flex-col">
+                        <label className="text-sm font-semibold text-gray-700 mb-2">
+                          Amount <span className="text-red-500">*</span>
+                        </label>
+                        <input
+                          type="number"
+                          min="0.01"
+                          step="0.01"
+                          value={ibAmount}
+                          onChange={(e) => { setIbAmount(e.target.value); setErrors((p) => { const n = { ...p }; delete n.ibAmount; return n; }); }}
+                          placeholder="Enter amount"
+                          className={`w-full px-4 py-3 border-2 rounded-lg outline-none transition-all ${errors.ibAmount ? "border-red-300 bg-red-50" : "border-indigo-200 focus:border-indigo-500"}`}
+                        />
+                        {errors.ibAmount && <p className="text-red-600 text-xs mt-1">{errors.ibAmount}</p>}
+                      </div>
+
+                      {/* Info panel */}
+                      <div className="flex flex-col gap-2 justify-center">
+                        <div className="text-xs text-indigo-700 bg-indigo-100 rounded-lg p-3 space-y-1">
+                          <div><span className="font-semibold">Dr:</span> {ibDrAccName || "—"} <span className="text-indigo-400">(IB Ref A/c)</span></div>
+                          <div><span className="font-semibold">Cr:</span> {cashAccountName} <span className="text-indigo-400">(Cash in Hand)</span></div>
+                        </div>
+                        {errors.ibDrAccId && <p className="text-red-600 text-xs">{errors.ibDrAccId}</p>}
+                      </div>
+                    </div>
+                    <p className="text-xs text-indigo-500">
+                      Step 1 of 3 — Destination branch will post the final entry (Step 3) after HO settlement (Step 2).
+                    </p>
+                  </div>
+                ) : (
+                <>
                 {/* ── Entries ── */}
                 <div>
                   <div className="flex items-center justify-between mb-4">
@@ -643,9 +831,11 @@ const CashPaymentReceiptVoucher: React.FC = () => {
                     ))}
                   </div>
                 </div>
+                </>
+                )}
 
                 {/* ── Cash Summary ── */}
-                <div className="border-t border-gray-100 pt-6">
+                {destBrId > 0 ? null : <div className="border-t border-gray-100 pt-6">
                   <div className="flex items-center gap-2 mb-4">
                     <Wallet className="w-5 h-5 text-blue-600" />
                     <h3 className="text-base font-semibold text-gray-800">
@@ -740,7 +930,7 @@ const CashPaymentReceiptVoucher: React.FC = () => {
                       {errors.netCash}
                     </p>
                   )}
-                </div>
+                </div>}
 
                 {/* ── Action Buttons ── */}
                 <div className="flex justify-end gap-3 pt-4 border-t border-gray-200">

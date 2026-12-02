@@ -132,6 +132,18 @@ export interface IBLoanRecoveryDebitItem {
   narration?: string;
 }
 
+export interface IBCashStep1Payload {
+  brId: number;
+  destBrId: number;
+  drAccId: number;      // IB-Ref account at source branch (Dr side)
+  crAccId: number;      // Cash account at source branch (Cr side)
+  amount: number;
+  narration?: string;
+  voucherDate: string;
+  workingDate: string;
+  userId?: string;
+}
+
 export interface IBLoanRecoveryStep1Payload {
   brId: number;
   destBrId: number;
@@ -373,6 +385,37 @@ class IBVoucherApiService extends ApiService {
 
   async getLoanRecoveryIncomingForBranch(brId: number) {
     return this.makeRequest(`/IBVoucher/loan-recovery/incoming/${brId}`, { method: "GET" });
+  }
+
+  // ── IB Cash Voucher ─────────────────────────────────────────────────────────
+
+  async createCashStep1(payload: IBCashStep1Payload) {
+    return this.makeRequest("/IBVoucher/cash/step1", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async confirmCashStep2(ibVoucherId: number, payload: { hoBrId: number; workingDate: string; narration?: string }) {
+    return this.makeRequest(`/IBVoucher/cash/step2/${ibVoucherId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async completeCashStep3(ibVoucherId: number, payload: { destBrId: number; drAccId: number; workingDate: string; userId?: string; narration?: string }) {
+    return this.makeRequest(`/IBVoucher/cash/step3/${ibVoucherId}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  }
+
+  async getCashPendingForHO(hoBrId: number) {
+    return this.makeRequest(`/IBVoucher/cash/pending-ho/${hoBrId}`, { method: "GET" });
+  }
+
+  async getCashIncomingForBranch(brId: number) {
+    return this.makeRequest(`/IBVoucher/cash/incoming/${brId}`, { method: "GET" });
   }
 }
 

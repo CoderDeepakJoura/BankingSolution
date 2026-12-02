@@ -17,8 +17,9 @@ namespace BankingPlatform.API.Controllers
         private readonly IBMatureService _ibMatureService;
         private readonly IBRDKistService _ibRDKistService;
         private readonly IBLoanRecoveryService _ibLoanRecService;
+        private readonly IBCashService _ibCashService;
 
-        public IBVoucherController(IBSavingDepositService ibService, IBLoanAdvancementService ibLoanService, IBLoanExpenseService ibLoanExpService, IBPreMatureService ibPreMatureService, IBMatureService ibMatureService, IBRDKistService ibRDKistService, IBLoanRecoveryService ibLoanRecService)
+        public IBVoucherController(IBSavingDepositService ibService, IBLoanAdvancementService ibLoanService, IBLoanExpenseService ibLoanExpService, IBPreMatureService ibPreMatureService, IBMatureService ibMatureService, IBRDKistService ibRDKistService, IBLoanRecoveryService ibLoanRecService, IBCashService ibCashService)
         {
             _ibService = ibService;
             _ibLoanService = ibLoanService;
@@ -27,6 +28,7 @@ namespace BankingPlatform.API.Controllers
             _ibMatureService = ibMatureService;
             _ibRDKistService = ibRDKistService;
             _ibLoanRecService = ibLoanRecService;
+            _ibCashService = ibCashService;
         }
 
         // ── Step 1: originating branch initiates ──────────────────────────────
@@ -595,6 +597,86 @@ namespace BankingPlatform.API.Controllers
             catch (Exception)
             {
                 return BadRequest(new { success = false, message = "Failed to fetch incoming loan recovery vouchers." });
+            }
+        }
+
+        // ── IB Cash Voucher endpoints ─────────────────────────────────────────────
+
+        // POST api/IBVoucher/cash/step1
+        [HttpPost("cash/step1")]
+        public async Task<IActionResult> CreateCashStep1([FromBody] IBCashStep1DTO dto)
+        {
+            try
+            {
+                var (success, message, ibVoucherId) = await _ibCashService.CreateStep1Async(dto);
+                if (!success) return BadRequest(new { success = false, message });
+                return Ok(new { success = true, message = "IB Cash Voucher recorded successfully.", ibVoucherId });
+            }
+            catch (Exception)
+            {
+                return BadRequest(new { success = false, message = "Failed to save IB cash voucher." });
+            }
+        }
+
+        // POST api/IBVoucher/cash/step2/{ibVoucherId}
+        [HttpPost("cash/step2/{ibVoucherId}")]
+        public async Task<IActionResult> ConfirmCashStep2(int ibVoucherId, [FromBody] IBCashStep2DTO dto)
+        {
+            try
+            {
+                var (success, message) = await _ibCashService.CreateHOSettlementAsync(ibVoucherId, dto);
+                if (!success) return BadRequest(new { success = false, message });
+                return Ok(new { success = true, message });
+            }
+            catch (Exception)
+            {
+                return BadRequest(new { success = false, message = "Failed to confirm HO cash settlement." });
+            }
+        }
+
+        // POST api/IBVoucher/cash/step3/{ibVoucherId}
+        [HttpPost("cash/step3/{ibVoucherId}")]
+        public async Task<IActionResult> CompleteCashStep3(int ibVoucherId, [FromBody] IBCashStep3DTO dto)
+        {
+            try
+            {
+                var (success, message) = await _ibCashService.CompleteStep3Async(ibVoucherId, dto);
+                if (!success) return BadRequest(new { success = false, message });
+                return Ok(new { success = true, message });
+            }
+            catch (Exception)
+            {
+                return BadRequest(new { success = false, message = "Failed to complete IB cash voucher." });
+            }
+        }
+
+        // GET api/IBVoucher/cash/pending-ho/{hoBrId}
+        [HttpGet("cash/pending-ho/{hoBrId}")]
+        public async Task<IActionResult> GetCashPendingForHO(int hoBrId)
+        {
+            try
+            {
+                var list = await _ibCashService.GetPendingForHOAsync(hoBrId);
+                return Ok(new { success = true, data = list });
+            }
+            catch (Exception)
+            {
+                return BadRequest(new { success = false, message = "Failed to fetch pending IB cash vouchers." });
+            }
+        }
+
+        // GET api/IBVoucher/cash/incoming/{brId}
+        [HttpGet("cash/incoming/{brId}")]
+        public async Task<IActionResult> GetCashIncomingForBranch(int brId)
+        {
+            try
+            {
+                var list = await _ibCashService.GetIncomingForBranchAsync(brId);
+                return Ok(new { success = true, data = list });
+            }
+            catch (Exception)
+            {
+                return BadRequest(new { success = false, message = "Failed to fetch incoming IB cash vouchers." });
             }
         }
     }

@@ -370,6 +370,15 @@ namespace BankingPlatform.API.Service.Vouchers
                     await _context.SaveChangesAsync();
                 }
 
+                // Clean up inventory stockvoucherdetail rows (no CASCADE from voucher)
+                if (voucher.VoucherType == (int)Enums.VoucherType.Stock)
+                {
+                    var svd = _context.stockvoucherdetail
+                        .Where(x => x.voucherid == voucher.Id && x.branchid == branchId);
+                    _context.stockvoucherdetail.RemoveRange(svd);
+                    await _context.SaveChangesAsync();
+                }
+
                 // VoucherCreditDebitDetails has ON DELETE CASCADE — no explicit RemoveRange needed.
                 _context.voucher.Remove(voucher);
 
@@ -453,6 +462,7 @@ namespace BankingPlatform.API.Service.Vouchers
             7 => "Journal",
             9  => "Inter Branch",
             10 => "Bank FD",
+            11 => "Stock",
             _ => "Unknown"
         };
 
@@ -497,6 +507,21 @@ namespace BankingPlatform.API.Service.Vouchers
             53 => "IB RD Kist — Source Branch Step 1",
             54 => "IB RD Kist — HO Settlement",
             55 => "IB RD Kist — Dest Branch Kist",
+            56 => "IB Loan Rec — HO Step 1",
+            57 => "IB Loan Rec — Dest Branch Credit (HO→Br)",
+            58 => "IB Loan Rec — Source Branch Step 1",
+            59 => "IB Loan Rec — HO Settlement",
+            60 => "IB Loan Rec — Dest Branch Credit",
+            61 => "IB Cash — Source Branch Step 1",
+            62 => "IB Cash — HO Settlement",
+            63 => "IB Cash — Dest Branch Step 3",
+            64 => "Stock Purchase",
+            65 => "Stock Sale",
+            66 => "Stock Issue",
+            67 => "Purchase Return",
+            68 => "Sale Return",
+            69 => "Stock Adjustment (In)",
+            70 => "Stock Adjustment (Out)",
             _ => "Unknown"
         };
     }

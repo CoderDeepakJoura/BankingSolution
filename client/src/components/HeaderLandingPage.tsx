@@ -156,7 +156,13 @@ const NotificationBell: React.FC<{ branchId: number }> = ({ branchId }) => {
   const go = (item: IBNotificationItem) => {
     setOpen(false);
     if (item.type === "incoming") {
-      navigate(item.voucherType === "IBLoanRecovery" ? "/ib-incoming-loan-recovery" : "/ib-incoming-vouchers");
+      navigate(
+        item.voucherType === "IBLoanRecovery"
+          ? "/ib-incoming-loan-recovery"
+          : item.voucherType === "IBCash"
+            ? "/ib-incoming-cash"
+            : "/ib-incoming-vouchers"
+      );
     } else {
       navigate("/ib-pending-vouchers");
     }

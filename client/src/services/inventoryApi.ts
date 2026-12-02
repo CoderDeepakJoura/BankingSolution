@@ -13,7 +13,7 @@ export interface UnitItem {
 }
 export interface ItemMaster {
   id: number; branchid: number; code: string; name: string;
-  stockgroupid: number; unitid: number; hsncode: string; taxgroupid?: number;
+  stockgroupid: number; unitid: number; hsncode: string; taxtypeid?: number;
   purchaseprice: number; saleprice: number;
   minstock: number; maxstock: number; openingstock: number; openingstockval: number;
   locationid?: number; description?: string; isactive: boolean;
@@ -74,3 +74,59 @@ export const modifyItem = (body: object) =>
 
 export const deleteItem = (id: number, branchId: number) =>
   api.makeRequest(`/InventoryMaster/delete_item`, { method: 'POST', body: JSON.stringify({ Id: id, BranchId: branchId }) });
+
+// ── Stock Voucher ─────────────────────────────────────────────────────────────
+
+export interface StockAccountSettings {
+  branchId: number;
+  purchaseAccId: number; purchaseAccName?: string;
+  salesAccId: number;    salesAccName?: string;
+  issueAccId: number;    issueAccName?: string;
+  adjustmentAccId: number; adjustmentAccName?: string;
+}
+
+export interface StockVoucherItem {
+  itemId: number; locationId?: number;
+  qty: number; rate: number;
+  taxTypeId?: number; taxPercent: number;
+}
+
+export interface StockBalanceRow {
+  itemId: number; itemCode: string; itemName: string; unitName: string;
+  openingQty: number; purchaseQty: number; saleQty: number;
+  issueQty: number; adjustmentIn: number; adjustmentOut: number;
+  closingQty: number; closingValue: number;
+}
+
+export const getStockSettings = (branchId: number) =>
+  api.makeRequest<StockAccountSettings>(`/StockVoucher/settings/${branchId}`, { method: 'GET' });
+
+export const saveStockSettings = (dto: object) =>
+  api.makeRequest(`/StockVoucher/settings`, { method: 'POST', body: JSON.stringify(dto) });
+
+export const saveStockVoucher = (dto: object) =>
+  api.makeRequest(`/StockVoucher/save`, { method: 'POST', body: JSON.stringify(dto) });
+
+export const updateStockVoucher = (voucherId: number, dto: object) =>
+  api.makeRequest(`/StockVoucher/${voucherId}`, { method: 'PUT', body: JSON.stringify(dto) });
+
+export const getStockVoucherById = (voucherId: number, branchId: number) =>
+  api.makeRequest<any>(`/StockVoucher/${voucherId}/${branchId}`, { method: 'GET' });
+
+export const getStockBalance = (branchId: number) =>
+  api.makeRequest<StockBalanceRow[]>(`/StockVoucher/balance/${branchId}`, { method: 'GET' });
+
+// ── Item Opening Stock (per-location) ─────────────────────────────────────────
+
+export interface ItemOpeningStockRow {
+  id?: number;
+  locationid?: number;
+  qty: number;
+  value: number;
+}
+
+export const getItemOpeningStock = (branchId: number, itemId: number) =>
+  api.makeRequest<ItemOpeningStockRow[]>(`/InventoryMaster/opening_stock/${branchId}/${itemId}`, { method: 'GET' });
+
+export const saveItemOpeningStock = (branchId: number, itemId: number, rows: { LocationId?: number; Qty: number; Value: number }[]) =>
+  api.makeRequest(`/InventoryMaster/save_opening_stock`, { method: 'POST', body: JSON.stringify({ BranchId: branchId, ItemId: itemId, Rows: rows }) });

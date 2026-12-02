@@ -198,4 +198,36 @@ namespace BankingPlatform.API.DTO.InterBranch
         public string? ExpenseRemarks         { get; set; }
         public int?    ExpenseCrAccountTypeId { get; set; }
     }
+
+    // ── IB Cash Voucher DTOs ──────────────────────────────────────────────────
+
+    public class IBCashStep1DTO
+    {
+        public int    BrId         { get; set; }   // source (originating) branch
+        public int    DestBrId     { get; set; }   // destination branch
+        public int    DrAccId      { get; set; }   // IB-Ref account at source branch (Dr side)
+        public int    CrAccId      { get; set; }   // Cash account at source branch (Cr side)
+        public decimal Amount      { get; set; }
+        public string? Narration   { get; set; }
+        public DateTime VoucherDate { get; set; }
+        public string WorkingDate  { get; set; } = "";
+        public string? UserId      { get; set; }
+    }
+
+    public class IBCashStep2DTO
+    {
+        public int    HoBrId      { get; set; }
+        public string WorkingDate { get; set; } = "";
+        public string? UserId     { get; set; }
+        public string? Narration  { get; set; }
+    }
+
+    public class IBCashStep3DTO
+    {
+        public int    DestBrId    { get; set; }   // login branch = destination branch
+        public int    DrAccId     { get; set; }   // user-selected General account (AccountType=3) to debit
+        public string WorkingDate { get; set; } = "";
+        public string? UserId     { get; set; }
+        public string? Narration  { get; set; }
+    }
 }

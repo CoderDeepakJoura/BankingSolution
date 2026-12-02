@@ -8,11 +8,12 @@ import { RootState } from "../../redux";
 import * as inventoryApi from "../../services/inventoryApi";
 import api from "../../services/api";
 
-interface TaxGroup { id: number; taxgroupname: string; }
+interface TaxType { id: number; description: string; code?: string; }
+interface OpenStockRow { locationid: number; qty: string; value: string; }
 
 const EMPTY_FORM = {
   code: "", name: "", stockgroupid: 0, unitid: 0, hsncode: "",
-  taxgroupid: 0, purchaseprice: 0, saleprice: 0,
+  taxtypeid: 0, purchaseprice: 0, saleprice: 0,
   minstock: 0, maxstock: 0, openingstock: 0, openingstockval: 0,
   locationid: 0, description: "", isactive: true,
 };
@@ -26,13 +27,14 @@ const ItemMasterOperations: React.FC = () => {
   const [groups, setGroups] = useState<inventoryApi.StockGroup[]>([]);
   const [units, setUnits] = useState<inventoryApi.UnitItem[]>([]);
   const [locations, setLocations] = useState<inventoryApi.InventoryLocation[]>([]);
-  const [taxGroups, setTaxGroups] = useState<TaxGroup[]>([]);
+  const [taxTypes, setTaxTypes] = useState<TaxType[]>([]);
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [editItem, setEditItem] = useState<inventoryApi.ItemMaster | null>(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
+  const [openStockRows, setOpenStockRows] = useState<OpenStockRow[]>([{ locationid: 0, qty: "", value: "" }]);
 
   const fetchData = async () => {
     setLoading(true);
@@ -41,14 +43,14 @@ const ItemMasterOperations: React.FC = () => {
       inventoryApi.getStockGroups(branchId),
       inventoryApi.getUnits(branchId),
       inventoryApi.getLocations(branchId),
-      api.makeRequest<any>(`/TaxGroup/list/${branchId}`, { method: 'GET' }),
+      api.makeRequest<any>(`/TaxType/list/${branchId}`, { method: 'GET' }),
     ]);
     setItems(itemsRes.status === 'fulfilled' ? (itemsRes.value.data ?? []) : []);
     setGroups(groupsRes.status === 'fulfilled' ? (groupsRes.value.data ?? []) : []);
     setUnits(unitsRes.status === 'fulfilled' ? (unitsRes.value.data ?? []) : []);
     setLocations(locRes.status === 'fulfilled' ? (locRes.value.data ?? []) : []);
     if (taxRes.status === 'fulfilled') {
-      setTaxGroups((taxRes.value as any)?.items ?? []);
+      setTaxTypes((taxRes.value as any)?.items ?? []);
     }
     setLoading(false);
   };
@@ -58,19 +60,32 @@ const ItemMasterOperations: React.FC = () => {
   const openAdd = () => {
     setEditItem(null);
     setForm({ ...EMPTY_FORM });
+    setOpenStockRows([{ locationid: 0, qty: "", value: "" }]);
     setShowForm(true);
   };
 
-  const openEdit = (item: inventoryApi.ItemMaster) => {
+  const openEdit = async (item: inventoryApi.ItemMaster) => {
     setEditItem(item);
     setForm({
       code: item.code, name: item.name, stockgroupid: item.stockgroupid, unitid: item.unitid,
-      hsncode: item.hsncode, taxgroupid: item.taxgroupid ?? 0,
+      hsncode: item.hsncode, taxtypeid: item.taxtypeid ?? 0,
       purchaseprice: item.purchaseprice, saleprice: item.saleprice,
       minstock: item.minstock, maxstock: item.maxstock,
       openingstock: item.openingstock, openingstockval: item.openingstockval,
       locationid: item.locationid ?? 0, description: item.description ?? "", isactive: item.isactive,
     });
+    // Load per-location opening stock
+    try {
+      const res = await inventoryApi.getItemOpeningStock(branchId, item.id);
+      const rows: inventoryApi.ItemOpeningStockRow[] = res.data ?? [];
+      if (rows.length > 0) {
+        setOpenStockRows(rows.map(r => ({ locationid: r.locationid ?? 0, qty: String(r.qty), value: String(r.value) })));
+      } else {
+        setOpenStockRows([{ locationid: 0, qty: item.openingstock > 0 ? String(item.openingstock) : "", value: item.openingstockval > 0 ? String(item.openingstockval) : "" }]);
+      }
+    } catch {
+      setOpenStockRows([{ locationid: 0, qty: "", value: "" }]);
+    }
     setShowForm(true);
   };
 
@@ -87,6 +102,9 @@ const ItemMasterOperations: React.FC = () => {
     if (!/^\d$/.test(e.key)) e.preventDefault();
   };
 
+  const totalOpeningStock = openStockRows.reduce((s, r) => s + (parseFloat(r.qty) || 0), 0);
+  const totalOpeningStockVal = openStockRows.reduce((s, r) => s + (parseFloat(r.value) || 0), 0);
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.stockgroupid) { Swal.fire({ icon: "warning", title: "Required", text: "Please select a stock group." }); return; }
@@ -97,23 +115,34 @@ const ItemMasterOperations: React.FC = () => {
         Id: editItem?.id ?? 0, BranchId: branchId,
         Code: form.code, Name: form.name,
         StockGroupId: Number(form.stockgroupid), UnitId: Number(form.unitid),
-        HsnCode: form.hsncode || null, TaxGroupId: Number(form.taxgroupid) || null,
+        HsnCode: form.hsncode || null, TaxTypeId: Number(form.taxtypeid) || null,
         PurchasePrice: Number(form.purchaseprice), SalePrice: Number(form.saleprice),
         MinStock: Number(form.minstock), MaxStock: Number(form.maxstock),
-        OpeningStock: Number(form.openingstock), OpeningStockVal: Number(form.openingstockval),
+        OpeningStock: totalOpeningStock,
+        OpeningStockVal: totalOpeningStockVal,
         LocationId: Number(form.locationid) || null, Description: form.description || null,
         IsActive: form.isactive,
       };
       const res = editItem
         ? await inventoryApi.modifyItem(payload)
         : await inventoryApi.createItem(payload);
-      if (res.success) {
-        Swal.fire({ icon: "success", title: "Success!", text: res.message, showConfirmButton: false, timer: 1500 });
-        closeForm();
-        fetchData();
-      } else {
+      if (!res.success) {
         Swal.fire({ icon: "error", title: "Error!", text: res.message });
+        return;
       }
+      // Save per-location opening stock (new item returns id in Data.id; edit uses existing id)
+      const savedItemId = (res as any).Data?.id ?? editItem?.id;
+      if (savedItemId) {
+        const stockRows = openStockRows
+          .filter(r => parseFloat(r.qty) > 0 || parseFloat(r.value) > 0)
+          .map(r => ({ LocationId: r.locationid || undefined, Qty: parseFloat(r.qty) || 0, Value: parseFloat(r.value) || 0 }));
+        if (stockRows.length > 0) {
+          await inventoryApi.saveItemOpeningStock(branchId, savedItemId, stockRows);
+        }
+      }
+      Swal.fire({ icon: "success", title: "Success!", text: res.message, showConfirmButton: false, timer: 1500 });
+      closeForm();
+      fetchData();
     } catch (err: any) {
       Swal.fire({ icon: "error", title: "Error!", text: err.message });
     } finally {
@@ -209,10 +238,10 @@ const ItemMasterOperations: React.FC = () => {
                       <input type="text" value={form.hsncode} onChange={fld("hsncode")} maxLength={20} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" placeholder="e.g. 8471" />
                     </div>
                     <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">Tax Group (GST)</label>
-                      <select value={form.taxgroupid} onChange={fld("taxgroupid")} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none cursor-pointer bg-white">
+                      <label className="block text-sm font-semibold text-gray-700 mb-1">Tax Type (GST)</label>
+                      <select value={form.taxtypeid} onChange={fld("taxtypeid")} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none cursor-pointer bg-white">
                         <option value={0}>-- None --</option>
-                        {taxGroups.map(t => <option key={t.id} value={t.id}>{t.taxgroupname}</option>)}
+                        {taxTypes.map(t => <option key={t.id} value={t.id}>{t.code ? `${t.code} — ` : ""}{t.description}</option>)}
                       </select>
                     </div>
                     <div>
@@ -231,13 +260,73 @@ const ItemMasterOperations: React.FC = () => {
                       <label className="block text-sm font-semibold text-gray-700 mb-1">Max Stock</label>
                       <input type="text" inputMode="decimal" value={form.maxstock} onChange={fld("maxstock")} onKeyDown={numericOnly} maxLength={15} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
                     </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">Opening Stock</label>
-                      <input type="text" inputMode="decimal" value={form.openingstock} onChange={fld("openingstock")} onKeyDown={numericOnly} maxLength={15} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-semibold text-gray-700 mb-1">Opening Stock Value (₹)</label>
-                      <input type="text" inputMode="decimal" value={form.openingstockval} onChange={fld("openingstockval")} onKeyDown={numericOnly} maxLength={15} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none" />
+                    <div className="col-span-2">
+                      <label className="block text-sm font-semibold text-gray-700 mb-2">
+                        Opening Stock by Location
+                        <span className="ml-2 text-xs font-normal text-gray-400">Total: {totalOpeningStock.toFixed(3)} qty · ₹{totalOpeningStockVal.toFixed(2)}</span>
+                      </label>
+                      <div className="border border-gray-200 rounded-lg overflow-hidden">
+                        <table className="w-full text-sm">
+                          <thead className="bg-gray-50 text-gray-500 text-xs uppercase">
+                            <tr>
+                              <th className="text-left px-3 py-2 font-semibold">Location</th>
+                              <th className="text-right px-3 py-2 font-semibold w-28">Qty</th>
+                              <th className="text-right px-3 py-2 font-semibold w-32">Value (₹)</th>
+                              <th className="w-8" />
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-gray-100">
+                            {openStockRows.map((row, idx) => (
+                              <tr key={idx}>
+                                <td className="px-3 py-1.5">
+                                  <select
+                                    value={row.locationid}
+                                    onChange={e => setOpenStockRows(prev => prev.map((r, i) => i === idx ? { ...r, locationid: Number(e.target.value) } : r))}
+                                    className="w-full border border-gray-200 rounded px-2 py-1 text-sm cursor-pointer"
+                                  >
+                                    <option value={0}>— No Location —</option>
+                                    {locations.filter(l => {
+                                      const usedIds = openStockRows.filter((_, i) => i !== idx).map(r => r.locationid).filter(id => id > 0);
+                                      return !usedIds.includes(l.id);
+                                    }).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+                                  </select>
+                                </td>
+                                <td className="px-3 py-1.5">
+                                  <input
+                                    type="text" inputMode="decimal" value={row.qty}
+                                    onChange={e => setOpenStockRows(prev => prev.map((r, i) => i === idx ? { ...r, qty: e.target.value } : r))}
+                                    onKeyDown={numericOnly}
+                                    className="w-full text-right border border-gray-200 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
+                                  />
+                                </td>
+                                <td className="px-3 py-1.5">
+                                  <input
+                                    type="text" inputMode="decimal" value={row.value}
+                                    onChange={e => setOpenStockRows(prev => prev.map((r, i) => i === idx ? { ...r, value: e.target.value } : r))}
+                                    onKeyDown={numericOnly}
+                                    className="w-full text-right border border-gray-200 rounded px-2 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-blue-400"
+                                  />
+                                </td>
+                                <td className="px-2 text-center">
+                                  <button type="button" onClick={() => setOpenStockRows(prev => prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev)} className="text-red-400 hover:text-red-600 p-1">
+                                    <FaTimes size={11} />
+                                  </button>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                        <div className="p-2 border-t border-gray-100">
+                          <button
+                            type="button"
+                            onClick={() => setOpenStockRows(prev => [...prev, { locationid: 0, qty: "", value: "" }])}
+                            disabled={openStockRows.filter(r => r.locationid > 0).length >= locations.length}
+                            className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium px-2 py-1 rounded hover:bg-blue-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <FaPlus size={9} /> Add Location
+                          </button>
+                        </div>
+                      </div>
                     </div>
                     <div>
                       <label className="block text-sm font-semibold text-gray-700 mb-1">Location</label>

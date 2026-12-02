@@ -469,6 +469,14 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             { label: "Item Master",      path: "/item-master" },
           ],
         },
+        {
+          label: "Transactions",
+          path: "",
+          subItems: [
+            { label: "Stock Voucher",          path: "/stock-voucher" },
+            { label: "Stock Account Settings", path: "/stock-account-settings" },
+          ],
+        },
       ],
     },
     {
