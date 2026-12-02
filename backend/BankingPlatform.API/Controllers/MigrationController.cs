@@ -1,3 +1,4 @@
+using BankingPlatform.API.Common;
 using BankingPlatform.API.Service.Migration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,7 @@ public class MigrationController : ControllerBase
     [HttpGet("compare")]
     public async Task<IActionResult> Compare()
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         try
         {
             var rows = await _svc.GetComparisonAsync();
@@ -41,10 +43,18 @@ public class MigrationController : ControllerBase
     [HttpPost("run")]
     public IActionResult Run([FromBody] RunMigrationDto dto)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         if (dto.Tables == null || dto.Tables.Count == 0)
             return BadRequest(new { success = false, message = "No tables selected." });
-        var job = _svc.StartMigration(dto.Tables, dto.TargetPgConnStr?.Trim());
-        return Ok(new { success = true, jobId = job.JobId });
+        try
+        {
+            var job = _svc.StartMigration(dto.Tables);
+            return Ok(new { success = true, jobId = job.JobId });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { success = false, message = ex.Message });
+        }
     }
 
     // ── Job status ────────────────────────────────────────────────────────────
@@ -52,6 +62,7 @@ public class MigrationController : ControllerBase
     [HttpGet("job/{jobId}")]
     public IActionResult GetJob(string jobId)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         var job = _jobs.Get(jobId);
         if (job == null) return NotFound(new { success = false, message = "Job not found." });
         return Ok(new
@@ -69,6 +80,7 @@ public class MigrationController : ControllerBase
     [HttpPost("backup/init")]
     public IActionResult BackupInit([FromBody] InitUploadDto dto)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         try
         {
             var upload = _backup.InitUpload(dto.FileName, dto.TotalSize, dto.TotalChunks);
@@ -89,6 +101,7 @@ public class MigrationController : ControllerBase
         [FromQuery] string uploadId,
         [FromQuery] int chunkIndex)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         try
         {
             await _backup.WriteChunkAsync(uploadId, Request.Body, chunkIndex);
@@ -105,6 +118,7 @@ public class MigrationController : ControllerBase
     [HttpGet("backup/status/{uploadId}")]
     public IActionResult BackupStatus(string uploadId)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         var store = HttpContext.RequestServices.GetRequiredService<BackupUploadStore>();
         var upload = store.Get(uploadId);
         if (upload == null) return NotFound(new { success = false, message = "Upload not found." });
@@ -124,6 +138,7 @@ public class MigrationController : ControllerBase
     [HttpPost("backup/scan/{uploadId}")]
     public async Task<IActionResult> BackupScan(string uploadId, [FromBody] ScanDto? dto = null)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         try
         {
             var upload = await _backup.ScanAsync(uploadId, dto?.SourceConnStr?.Trim());
@@ -146,6 +161,7 @@ public class MigrationController : ControllerBase
     [HttpPost("backup/restore/{uploadId}")]
     public IActionResult BackupRestore(string uploadId, [FromBody] RestoreDbDto dto)
     {
+        if (!ClaimsHelper.GetIsSu(User)) return Forbid();
         try
         {
             var job = _backup.StartRestore(uploadId, dto.TargetDatabase?.Trim(), dto.SourceConnStr?.Trim());

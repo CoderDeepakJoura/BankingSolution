@@ -1,5 +1,6 @@
 ﻿using BankingPlatform.API.Controllers.Member;
 using BankingPlatform.Infrastructure.Models.member;
+using System.Text.RegularExpressions;
 
 namespace BankingPlatform.API.Service
 {
@@ -82,6 +83,17 @@ namespace BankingPlatform.API.Service
             if (string.IsNullOrEmpty(fileName))
                 return null;
 
+            // Strip any directory components from the caller-supplied filename so
+            // a request like /../../../appsettings.json cannot escape the images folder.
+            fileName = Path.GetFileName(fileName);
+            if (string.IsNullOrEmpty(fileName))
+                return null;
+
+            // subFolderName comes from a URL route param — only allow safe characters.
+            if (!string.IsNullOrEmpty(subFolderName) &&
+                !Regex.IsMatch(subFolderName, @"^[A-Za-z0-9_\-]+$"))
+                return null;
+
             string driveName = accountOrMember == "M" ? _docPaths.MemberImagesDrive : _docPaths.AccountImagesDrive;
 
             var folderPath = Path.Combine(driveName, masterFolderName);
@@ -89,6 +101,12 @@ namespace BankingPlatform.API.Service
                 folderPath = Path.Combine(folderPath, subFolderName);
 
             var filePath = Path.Combine(folderPath, fileName);
+
+            // Containment check — resolved path must stay inside the images drive.
+            var basePath = Path.GetFullPath(driveName);
+            var resolvedPath = Path.GetFullPath(filePath);
+            if (!resolvedPath.StartsWith(basePath, StringComparison.OrdinalIgnoreCase))
+                return null;
 
             if (!File.Exists(filePath))
                 return null;

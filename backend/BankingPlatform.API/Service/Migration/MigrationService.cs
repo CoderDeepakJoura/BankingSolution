@@ -277,14 +277,20 @@ public class MigrationService
         return result;
     }
 
-    public MigrationJob StartMigration(List<string> tables, string? targetPgConnStr = null)
+    public MigrationJob StartMigration(List<string> tables, string? _ignoredTargetPgConnStr = null)
     {
+        // Validate every table name against the known-good allowlist to prevent argument injection.
+        var validSsNames = AllTables.Select(t => t.Ss).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var invalid = tables.Where(t => !validSsNames.Contains(t)).ToList();
+        if (invalid.Count > 0)
+            throw new InvalidOperationException($"Unknown table(s): {string.Join(", ", invalid)}");
+
         var job = _jobs.Create();
-        _ = Task.Run(() => RunAsync(job, tables, targetPgConnStr));
+        _ = Task.Run(() => RunAsync(job, tables));
         return job;
     }
 
-    private async Task RunAsync(MigrationJob job, List<string> tables, string? targetPgConnStr = null)
+    private async Task RunAsync(MigrationJob job, List<string> tables)
     {
         var scriptPath = _cfg["Migration:ScriptPath"]
             ?? throw new InvalidOperationException("Migration:ScriptPath not configured.");
@@ -292,20 +298,12 @@ public class MigrationService
         var legacy = _cfg["Migration:LegacyConnectionString"]
             ?? throw new InvalidOperationException("Migration:LegacyConnectionString not configured.");
 
-        // Use user-supplied PostgreSQL connection string if provided, else fall back to appsettings
-        string pgArg;
-        if (!string.IsNullOrWhiteSpace(targetPgConnStr))
-        {
-            // Already in psycopg2 format if it uses spaces (host= dbname= ...), otherwise convert
-            pgArg = targetPgConnStr.Contains(';') ? ConvertToPsycopg2(targetPgConnStr) : targetPgConnStr;
-        }
-        else
-        {
-            var pg = _cfg.GetConnectionString("BankingDatabase")
-                ?? throw new InvalidOperationException("ConnectionStrings:BankingDatabase not configured.");
-            pgArg = ConvertToPsycopg2(pg);
-        }
+        // Target PostgreSQL DB always comes from server-side configuration, never from the caller.
+        var pg = _cfg.GetConnectionString("BankingDatabase")
+            ?? throw new InvalidOperationException("ConnectionStrings:BankingDatabase not configured.");
+        var pgArg = ConvertToPsycopg2(pg);
 
+        // Table names have been validated against the allowlist; join and quote as a single argument.
         var tablesArg = string.Join(",", tables);
 
         job.Lines.Add($"[{DateTime.Now:HH:mm:ss}] Target PostgreSQL: {MaskPassword(pgArg)}");
@@ -313,7 +311,7 @@ public class MigrationService
         var psi = new ProcessStartInfo
         {
             FileName = pythonPath,
-            Arguments = $"\"{scriptPath}\" --source \"{legacy}\" --target \"{pgArg}\" --tables {tablesArg}",
+            Arguments = $"\"{scriptPath}\" --source \"{legacy}\" --target \"{pgArg}\" --tables \"{tablesArg}\"",
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             UseShellExecute = false,

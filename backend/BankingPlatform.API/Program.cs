@@ -44,9 +44,11 @@ builder.Services.AddScoped<BankingPlatform.API.Service.Notifications.ITelegramSe
 builder.Services.AddSingleton<BankingPlatform.API.Service.AutoDebit.AutoDebitService>();
 builder.Services.AddHostedService<BankingPlatform.API.Service.AutoDebit.AutoDebitBackgroundService>();
 builder.Services.AddTransient<BankingPlatform.API.Common.Idempotency.IdempotencyFilter>();
+builder.Services.AddTransient<BankingPlatform.API.Common.BranchIdValidationFilter>();
 builder.Services.AddControllers(options =>
 {
     options.Filters.AddService<BankingPlatform.API.Common.Idempotency.IdempotencyFilter>();
+    options.Filters.AddService<BankingPlatform.API.Common.BranchIdValidationFilter>();
 });
 builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<BankingPlatform.API.Validators.UserLoginDtoValidator>();

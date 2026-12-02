@@ -869,7 +869,7 @@ const isOpeningEntry = !!(
   ) => {
     try {
       const villageId = villageId1 || villageId2;
-      if (villageId === 0) {
+      if (!villageId) {
         return;
       }
       const res = await commonservice.location_Info(villageId, user.branchid);
@@ -881,39 +881,44 @@ const isOpeningEntry = !!(
         return;
       }
       const data = res.data;
+
+      // Returns full "Name-ID" string only when the name part is meaningful;
+      // otherwise returns "" so the display field stays blank.
+      const toFieldValue = (val: string | null | undefined): string => {
+        if (!val) return "";
+        const name = val.split("-")[0].trim();
+        return name === "" || name === "0" ? "" : val;
+      };
+      // Extracts just the display name for the address line string.
+      const toName = (val: string | null | undefined): string => {
+        if (!val) return "";
+        const name = val.split("-")[0].trim();
+        return name === "" || name === "0" ? "" : name;
+      };
+      const toPinCode = (val: any): string | number =>
+        val && Number(val) !== 0 ? val : "";
+
       if (villageId1) {
-        setThana1(data.ThanaName || "");
-        setPostOffice1(data.PostOfficeName || "");
-        setTehsil1(data.TehsilName || "");
+        setThana1(toFieldValue(data.ThanaName));
+        setPostOffice1(toFieldValue(data.PostOfficeName));
+        setTehsil1(toFieldValue(data.TehsilName));
         setZone1(commonservice.getLastSegment(data.ZoneName) || "");
-        setPinCode1(data.PinCode || "");
-        setPatwar1(data.Patwar);
+        setPinCode1(toPinCode(data.PinCode));
+        setPatwar1(toFieldValue(data.Patwar));
         setMemberData((prevData) => ({
           ...prevData,
-          addressLine1: `Village: ${village1Label}, Thana Name: ${
-            data.ThanaName.split("-")[0]
-          }, Tehsil Name: ${data.TehsilName.split("-")[0]}, Post Office: ${
-            data.PostOfficeName.split("-")[0]
-          },  Zone Name: ${data.ZoneName.split("-")[0]}, Patwar: ${data.Patwar.split("-")[0]}, Pin Code: ${
-            data.PinCode
-          }`,
+          addressLine1: `Village: ${village1Label}, Thana Name: ${toName(data.ThanaName)}, Tehsil Name: ${toName(data.TehsilName)}, Post Office: ${toName(data.PostOfficeName)}, Zone Name: ${toName(data.ZoneName)}, Patwar: ${toName(data.Patwar)}, Pin Code: ${toPinCode(data.PinCode)}`,
         }));
       } else {
-        setThana2(data.ThanaName || "");
-        setPostOffice2(data.PostOfficeName || "");
-        setTehsil2(data.TehsilName || "");
+        setThana2(toFieldValue(data.ThanaName));
+        setPostOffice2(toFieldValue(data.PostOfficeName));
+        setTehsil2(toFieldValue(data.TehsilName));
         setZone2(commonservice.getLastSegment(data.ZoneName) || "");
-        setPinCode2(data.PinCode || "");
-        setPatwar1(data.Patwar);
+        setPinCode2(toPinCode(data.PinCode));
+        setPatwar2(toFieldValue(data.Patwar));
         setMemberData((prevData) => ({
           ...prevData,
-          addressLine2: `Village: ${village2Label}, Thana Name: ${
-            data.ThanaName.split("-")[0]
-          }, Tehsil Name: ${data.TehsilName.split("-")[0]}, Post Office: ${
-            data.PostOfficeName.split("-")[0]
-          },  Zone Name: ${data.ZoneName.split("-")[0]}, Patwar: ${data.Patwar.split("-")[0]}, Pin Code: ${
-            data.PinCode
-          }`,
+          addressLine2: `Village: ${village2Label}, Thana Name: ${toName(data.ThanaName)}, Tehsil Name: ${toName(data.TehsilName)}, Post Office: ${toName(data.PostOfficeName)}, Zone Name: ${toName(data.ZoneName)}, Patwar: ${toName(data.Patwar)}, Pin Code: ${toPinCode(data.PinCode)}`,
         }));
       }
     } catch (error) {
@@ -1635,33 +1640,35 @@ const isOpeningEntry = !!(
 
       {/* Permanent Membership No - Show only when type is 'P' */}
       {membershipType === "P" && (
-        <FormField
-          name="permanentMembershipNo"
-          label="Permanent Membership No"
-          required
-          errors={errorsByField.permanentMembershipNo || []}
-        >
-          <input
-            type="text"
-            value={memberData.permanentMembershipNo}
-            ref={permanentMemNoRef}
-            onChange={(e) =>
-              handleInputChange("permanentMembershipNo", e.target.value)
-            }
-            onBlur={(e) =>
-              handleFieldBlur("permanentMembershipNo", e.target.value)
-            }
-            className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
-            placeholder="Enter Permanent Membership No"
-            maxLength={20}
-            autoFocus
-          />
+        <>
+          <FormField
+            name="permanentMembershipNo"
+            label="Permanent Membership No"
+            required
+            errors={errorsByField.permanentMembershipNo || []}
+          >
+            <input
+              type="text"
+              value={memberData.permanentMembershipNo}
+              ref={permanentMemNoRef}
+              onChange={(e) =>
+                handleInputChange("permanentMembershipNo", e.target.value)
+              }
+              onBlur={(e) =>
+                handleFieldBlur("permanentMembershipNo", e.target.value)
+              }
+              className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none"
+              placeholder="Enter Permanent Membership No"
+              maxLength={20}
+              autoFocus
+            />
+          </FormField>
           {!isEditMode && lastPermanentNo && (
             <span className="text-xs text-gray-500 mt-1 inline-block">
               Last: <span className="font-semibold text-blue-600">{lastPermanentNo}</span>
             </span>
           )}
-        </FormField>
+        </>
       )}
 
       {/* Nominal Membership No - Show only when type is 'N' */}

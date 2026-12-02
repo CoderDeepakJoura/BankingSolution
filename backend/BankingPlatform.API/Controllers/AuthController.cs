@@ -12,6 +12,8 @@ using BankingPlatform.Infrastructure.Settings;
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using System.Transactions;
 
@@ -262,8 +264,9 @@ namespace BankingPlatform.API.Controllers
                 var rawRefreshToken = Request.Cookies["RefreshToken"];
                 if (!string.IsNullOrEmpty(rawRefreshToken))
                 {
+                    var tokenHash = HashToken(rawRefreshToken);
                     var stored = await _context.refreshtoken
-                        .FirstOrDefaultAsync(r => r.Token == rawRefreshToken && !r.IsRevoked);
+                        .FirstOrDefaultAsync(r => r.Token == tokenHash && !r.IsRevoked);
                     if (stored != null)
                     {
                         stored.IsRevoked = true;
@@ -647,8 +650,9 @@ namespace BankingPlatform.API.Controllers
                 if (string.IsNullOrEmpty(rawToken))
                     return Unauthorized(new ResponseDto { Success = false, Message = "Refresh token not found." });
 
+                var rawTokenHash = HashToken(rawToken);
                 var stored = await _context.refreshtoken
-                    .FirstOrDefaultAsync(r => r.Token == rawToken && !r.IsRevoked);
+                    .FirstOrDefaultAsync(r => r.Token == rawTokenHash && !r.IsRevoked);
 
                 if (stored == null)
                     return Unauthorized(new ResponseDto { Success = false, Message = "Invalid or revoked refresh token." });
@@ -700,7 +704,7 @@ namespace BankingPlatform.API.Controllers
                 // Rotate: revoke old refresh token, issue new one
                 stored.IsRevoked = true;
                 var newRefreshRaw = JwtTokenService.GenerateRefreshToken();
-                stored.ReplacedByToken = newRefreshRaw;
+                stored.ReplacedByToken = HashToken(newRefreshRaw);  // store hash in audit trail
 
                 // Re-serialize snapshot with updated stamp so the next refresh also validates correctly
                 var updatedSnapshot = JsonSerializer.Serialize(new RefreshClaimsSnapshot
@@ -726,7 +730,7 @@ namespace BankingPlatform.API.Controllers
 
                 await _context.refreshtoken.AddAsync(new RefreshToken
                 {
-                    Token = newRefreshRaw,
+                    Token = HashToken(newRefreshRaw),  // store hash, not plaintext
                     UserId = stored.UserId,
                     BranchId = stored.BranchId,
                     ClaimsSnapshot = updatedSnapshot,
@@ -756,6 +760,15 @@ namespace BankingPlatform.API.Controllers
                 await _commonFns.LogErrors(ex, nameof(Refresh), "AuthController");
                 return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
             }
+        }
+
+        // Store SHA-256 hash of refresh tokens, never the raw token.
+        // The raw token lives only in the HttpOnly cookie; if the DB is ever
+        // dumped, the hashes cannot be used to hijack sessions.
+        private static string HashToken(string raw)
+        {
+            var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(raw));
+            return Convert.ToHexString(bytes).ToLowerInvariant();
         }
 
         private async Task<string> CreateRefreshTokenAsync(int userId, int branchId)
@@ -793,7 +806,7 @@ namespace BankingPlatform.API.Controllers
 
             await _context.refreshtoken.AddAsync(new RefreshToken
             {
-                Token = raw,
+                Token = HashToken(raw),   // store hash, not plaintext
                 UserId = userId,
                 BranchId = branchId,
                 ClaimsSnapshot = snapshot,
@@ -802,14 +815,15 @@ namespace BankingPlatform.API.Controllers
                 CreatedAt = DateTime.UtcNow
             });
             await _context.SaveChangesAsync();
-            return raw;
+            return raw;   // return the raw token so it can be placed in the cookie
         }
 
         private async Task RotateRefreshTokenAsync(string? rawToken, int userId, int branchId)
         {
             if (string.IsNullOrEmpty(rawToken)) return;
+            var tokenHash = HashToken(rawToken);
             var stored = await _context.refreshtoken
-                .FirstOrDefaultAsync(r => r.Token == rawToken && r.UserId == userId && r.BranchId == branchId && !r.IsRevoked);
+                .FirstOrDefaultAsync(r => r.Token == tokenHash && r.UserId == userId && r.BranchId == branchId && !r.IsRevoked);
             if (stored != null)
             {
                 stored.IsRevoked = true;
@@ -837,8 +851,9 @@ namespace BankingPlatform.API.Controllers
                 if (string.IsNullOrEmpty(rawToken))
                     return Ok();
 
+                var beaconHash = HashToken(rawToken);
                 var stored = await _context.refreshtoken
-                    .FirstOrDefaultAsync(r => r.Token == rawToken && !r.IsRevoked);
+                    .FirstOrDefaultAsync(r => r.Token == beaconHash && !r.IsRevoked);
                 if (stored == null)
                     return Ok();
 

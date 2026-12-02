@@ -15,6 +15,20 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.25",
+    date: "2026-12-03",
+    changes: [
+      { type: "fix", text: "Security: IDOR protection added globally — all branch-scoped API endpoints now reject requests where the branchId parameter doesn't match the logged-in user's JWT claim (super-users exempt)" },
+      { type: "fix", text: "Security: Migration and Backup endpoints now require super-user privilege; previously any authenticated user could invoke data migration actions" },
+      { type: "fix", text: "Security: SQL injection and path traversal vulnerabilities fixed in Backup Migration and Image services" },
+      { type: "fix", text: "Security: Refresh tokens now stored as SHA-256 hashes in the database instead of plaintext" },
+      { type: "fix", text: "Security: Frontend encryption key removed — CryptoJS AES with a hardcoded public key provided no real protection and has been replaced" },
+      { type: "fix", text: "Member Master: selecting a village whose location data (Thana, Post Office, Tehsil, Patwar) is not fully configured in Village Master no longer shows '-0' in those fields" },
+      { type: "fix", text: "Member Master: address fields no longer crash with a null error when village master has incomplete location linkage" },
+      { type: "fix", text: "Member Master: 'Permanent Membership No' field no longer triggers a React warning about invalid FormField children" },
+    ],
+  },
+  {
     version: "1.1.24",
     date: "2026-12-02",
     changes: [

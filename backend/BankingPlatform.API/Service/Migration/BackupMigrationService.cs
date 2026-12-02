@@ -210,6 +210,11 @@ public class BackupMigrationService
         if (string.IsNullOrWhiteSpace(targetDatabase))
             throw new InvalidOperationException("Target database name is required.");
 
+        // Reject database names that contain SQL identifier-breaking characters.
+        // Allowed: letters, digits, underscore, hyphen, space.
+        if (!System.Text.RegularExpressions.Regex.IsMatch(targetDatabase.Trim(), @"^[A-Za-z0-9_\- ]+$"))
+            throw new InvalidOperationException("Invalid database name. Only letters, digits, underscores, hyphens, and spaces are allowed.");
+
         var job = _jobs.Create();
         _ = Task.Run(() => RunRestoreAsync(job, upload, targetDatabase.Trim(), sourceConnStr?.Trim()));
         return job;
@@ -263,11 +268,14 @@ public class BackupMigrationService
 
             // ── Kill existing connections to target DB ─────────────────────────
             job.Lines.Add($"[{Now}] Closing existing connections to [{targetDb}]...");
+            // Use @dbName parameter for the string context (DB_ID) and escape ] in the identifier context.
+            var safeDbId = $"[{targetDb.Replace("]", "]]")}]";
             try
             {
                 using var cmd = new SqlCommand(
-                    $"IF DB_ID(N'{targetDb}') IS NOT NULL " +
-                    $"ALTER DATABASE [{targetDb}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE", conn);
+                    $"IF DB_ID(@dbName) IS NOT NULL " +
+                    $"ALTER DATABASE {safeDbId} SET SINGLE_USER WITH ROLLBACK IMMEDIATE", conn);
+                cmd.Parameters.AddWithValue("@dbName", targetDb);
                 cmd.CommandTimeout = 30;
                 await cmd.ExecuteNonQueryAsync();
             }
@@ -276,7 +284,7 @@ public class BackupMigrationService
             // ── Build RESTORE command with MOVE ───────────────────────────────
             job.Lines.Add($"[{Now}] Running RESTORE DATABASE...");
             var sb = new StringBuilder();
-            sb.AppendLine($"RESTORE DATABASE [{targetDb}]");
+            sb.AppendLine($"RESTORE DATABASE {safeDbId}");
             sb.AppendLine($"FROM DISK = N'{upload.TempPath.Replace("'", "''")}'");
             sb.AppendLine("WITH REPLACE, RECOVERY,");
 
@@ -306,7 +314,7 @@ public class BackupMigrationService
             // ── Restore to multi-user ─────────────────────────────────────────
             try
             {
-                using var cmd = new SqlCommand($"ALTER DATABASE [{targetDb}] SET MULTI_USER", conn);
+                using var cmd = new SqlCommand($"ALTER DATABASE {safeDbId} SET MULTI_USER", conn);
                 await cmd.ExecuteNonQueryAsync();
                 job.Lines.Add($"[{Now}] Database set to MULTI_USER.");
             }

@@ -20,6 +20,7 @@ namespace BankingPlatform.API.Controllers.MemberPortal
 
         [HttpPost("login")]
         [AllowAnonymous]
+        [Microsoft.AspNetCore.RateLimiting.EnableRateLimiting("Auth")]
         public async Task<IActionResult> Login([FromBody] MemberLoginDto dto)
         {
             try
