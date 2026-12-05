@@ -250,7 +250,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           subItems: [
             { label: "Account Head Type Master", path: "/accountheadtype-operations", suOnly: true },
             { label: "Account Head Master", path: "/accounthead-operations" },
-            { label: "Branch Master", path: "/branchmaster-operations", suOnly: true },
+            { label: "Branch Master", path: "/branchmaster-operations", suOnly: true, mainBranchOnly: true },
             { label: "Caste Master", path: "/caste-operations" },
             { label: "Category Master", path: "/category-operations" },
             { label: "Occupation Master", path: "/occupation-operations" },

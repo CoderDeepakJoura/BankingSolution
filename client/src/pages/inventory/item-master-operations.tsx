@@ -57,11 +57,20 @@ const ItemMasterOperations: React.FC = () => {
 
   useEffect(() => { fetchData(); }, [branchId]);
 
-  const openAdd = () => {
+  const openAdd = async () => {
     setEditItem(null);
     setForm({ ...EMPTY_FORM });
     setOpenStockRows([{ locationid: 0, qty: "", value: "" }]);
     setShowForm(true);
+    // Auto-fetch next item code
+    try {
+      const res = await inventoryApi.getNextItemCode(branchId);
+      if (res.success && (res as any).code) {
+        setForm(f => ({ ...f, code: (res as any).code }));
+      }
+    } catch {
+      // non-critical — user can type manually
+    }
   };
 
   const openEdit = async (item: inventoryApi.ItemMaster) => {

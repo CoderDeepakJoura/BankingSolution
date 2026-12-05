@@ -8,4 +8,11 @@ public class StockGroup
     public string name { get; set; } = null!;
     public int? parentid { get; set; }
     public bool isactive { get; set; } = true;
+
+    // Per-group account overrides
+    public int? salesaccid { get; set; }
+    public int? purchaseaccid { get; set; }
+    public int? salesreturnaccid { get; set; }
+    public int? purchasereturnaccid { get; set; }
+    public int? stocktransferaccid { get; set; }
 }

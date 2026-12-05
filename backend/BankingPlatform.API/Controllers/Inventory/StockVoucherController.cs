@@ -104,4 +104,54 @@ public class StockVoucherController : ControllerBase
         var items = await _svc.GetStockBalanceAsync(branchId);
         return Ok(new { Success = true, Data = items });
     }
+
+    // ── Stock Balance by Location ─────────────────────────────────────────────
+
+    [HttpGet("stock_balance_by_location/{branchId}/{locationId}")]
+    public async Task<IActionResult> GetBalanceByLocation(int branchId, int locationId)
+    {
+        var items = await _svc.GetStockBalanceByLocationAsync(branchId, locationId);
+        return Ok(new { Success = true, Data = items });
+    }
+
+    // ── Available Quantity ────────────────────────────────────────────────────
+
+    [HttpGet("available_qty/{branchId}/{itemId}/{locationId}")]
+    public async Task<IActionResult> GetAvailableQty(int branchId, int itemId, int locationId)
+    {
+        var qty = await _svc.CalculateAvailableQtyAsync(branchId, itemId, locationId);
+        return Ok(new { Success = true, AvailableQty = qty });
+    }
+
+    // ── Purchase Bills (for Purchase Return) ─────────────────────────────────
+
+    [HttpGet("purchase_bills/{branchId}")]
+    public async Task<IActionResult> GetPurchaseBills(int branchId)
+    {
+        var items = await _svc.GetPurchaseBillsAsync(branchId);
+        return Ok(new { Success = true, Data = items });
+    }
+
+    [HttpGet("purchase_bill_details/{voucherId}/{branchId}")]
+    public async Task<IActionResult> GetPurchaseBillDetails(int voucherId, int branchId)
+    {
+        var items = await _svc.GetPurchaseBillDetailsAsync(voucherId, branchId);
+        return Ok(new { Success = true, Data = items });
+    }
+
+    // ── Sale Bills (for Sale Return) ──────────────────────────────────────────
+
+    [HttpGet("sale_bills/{branchId}")]
+    public async Task<IActionResult> GetSaleBills(int branchId)
+    {
+        var items = await _svc.GetSaleBillsAsync(branchId);
+        return Ok(new { Success = true, Data = items });
+    }
+
+    [HttpGet("sale_bill_details/{voucherId}/{branchId}")]
+    public async Task<IActionResult> GetSaleBillDetails(int voucherId, int branchId)
+    {
+        var items = await _svc.GetSaleBillDetailsAsync(voucherId, branchId);
+        return Ok(new { Success = true, Data = items });
+    }
 }

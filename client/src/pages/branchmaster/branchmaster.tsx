@@ -373,6 +373,8 @@ const BranchMaster: React.FC = () => {
 
     if (gstinNo.trim() && !gstinRegex.test(gstinNo)) return false;
 
+    if (!addressType) return false;
+
     return true;
 
   };
@@ -1477,11 +1479,7 @@ const BranchMaster: React.FC = () => {
 
                         Address Type
 
-                        <span className="text-gray-500 text-xs">
-
-                          (Optional)
-
-                        </span>
+                        <span className="text-red-500 text-xs">*</span>
 
                       </label>
 
@@ -1501,7 +1499,11 @@ const BranchMaster: React.FC = () => {
 
                         }
 
-                        className="w-full px-4 py-2 sm:py-3 border-2 border-gray-200 rounded-lg focus:border-pink-500 focus:ring-2 focus:ring-pink-100 outline-none transition-all duration-300 text-gray-700 bg-gradient-to-r from-white to-gray-50"
+                        className={`w-full px-4 py-2 sm:py-3 border-2 rounded-lg focus:ring-2 outline-none transition-all duration-300 text-gray-700 bg-gradient-to-r from-white to-gray-50 ${
+                          showValidation && !addressType
+                            ? "border-red-300 focus:border-red-500 focus:ring-red-100"
+                            : "border-gray-200 focus:border-pink-500 focus:ring-pink-100"
+                        }`}
 
                       >
 
@@ -1520,6 +1522,18 @@ const BranchMaster: React.FC = () => {
                         <option value="6">Billing Address</option>
 
                       </select>
+
+                      {showValidation && !addressType && (
+
+                        <span className="text-xs text-red-600 mt-1 font-medium flex items-center gap-1">
+
+                          <FaTimes className="text-xs" />
+
+                          Address Type is required
+
+                        </span>
+
+                      )}
 
                     </div>
 

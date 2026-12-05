@@ -14,7 +14,12 @@ public class StockVoucherDetail
     public int voucherid { get; set; }   // FK → voucher.Id
 
     public int itemid { get; set; }      // FK → itemmaster.id
-    public int? locationid { get; set; } // FK → inventorylocation.id
+    public int? locationid { get; set; } // FK → inventorylocation.id (destination for transfer)
+
+    // For StockTransfer: source location; for other types: null
+    public int? fromlocationid { get; set; }
+    // For StockTransfer: destination location (same as locationid for consistency); for other types: null
+    public int? tolocationid { get; set; }
 
     [Column(TypeName = "numeric(18,4)")]
     public decimal qty { get; set; }

@@ -983,8 +983,8 @@ CREATE TABLE IF NOT EXISTS loanexpense (
 CREATE TABLE IF NOT EXISTS savingproduct (
     id                            INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
     branchid                      INTEGER        NOT NULL DEFAULT 1,
-    productname                   VARCHAR(255)   NOT NULL UNIQUE,
-    productcode                   VARCHAR(10)    NOT NULL UNIQUE,
+    productname                   VARCHAR(255)   NOT NULL,
+    productcode                   VARCHAR(10)    NOT NULL,
     effectivefrom                 TIMESTAMP(3)   NOT NULL,
     effectivetill                 TIMESTAMP(3),
     isnomineemandatoryinaccmasters BOOLEAN        NOT NULL DEFAULT FALSE,
@@ -1058,7 +1058,7 @@ CREATE TABLE IF NOT EXISTS savingproductbranchwiserule (
 CREATE TABLE IF NOT EXISTS savinginterestslab (
     id             INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
     branchid       INTEGER        NOT NULL,
-    slabname       VARCHAR(255)   NOT NULL UNIQUE,
+    slabname       VARCHAR(255)   NOT NULL,
     savingproductid INTEGER       NOT NULL,
     applicabledate TIMESTAMP(3)   NOT NULL,
     CONSTRAINT savinginterestslab_pkey PRIMARY KEY (id, branchid)
@@ -1085,8 +1085,8 @@ CREATE TABLE IF NOT EXISTS savinginterestslabdetail (
 CREATE TABLE IF NOT EXISTS fdproduct (
     id                         INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
     branchid                   INTEGER        NOT NULL DEFAULT 1,
-    productname                VARCHAR(255)   NOT NULL UNIQUE,
-    productcode                VARCHAR(10)    NOT NULL UNIQUE,
+    productname                VARCHAR(255)   NOT NULL,
+    productcode                VARCHAR(10)    NOT NULL,
     effectivefrom              TIMESTAMP(3)   NOT NULL,
     effectivetill              TIMESTAMP(3),
     isseparatefdaccountallowed BOOLEAN,
@@ -2296,15 +2296,15 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_itemmaster_name        ON itemmaster(branch
 -- =============================================================================
 
 -- fdinterestslabdetail → fdinterestslab (RESTRICT: cannot delete a slab while detail rows exist)
--- Clean up orphaned rows first so the constraint can be added safely
-DELETE FROM fdinterestslabdetail
-WHERE NOT EXISTS (
-    SELECT 1 FROM fdinterestslab
-    WHERE id = fdinterestslabdetail.fdintslabid
-      AND branchid = fdinterestslabdetail.branchid
-);
+-- Cleanup is inside the IF block: runs once on first add, skipped on every subsequent run.
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_fdinterestslabdetail_fdinterestslab') THEN
+        DELETE FROM fdinterestslabdetail
+        WHERE NOT EXISTS (
+            SELECT 1 FROM fdinterestslab
+            WHERE id = fdinterestslabdetail.fdintslabid
+              AND branchid = fdinterestslabdetail.branchid
+        );
         ALTER TABLE fdinterestslabdetail
             ADD CONSTRAINT fk_fdinterestslabdetail_fdinterestslab
             FOREIGN KEY (fdintslabid, branchid)
@@ -2313,14 +2313,14 @@ DO $$ BEGIN
 END $$;
 
 -- fdinterestslabdetail → fdinterestslabinfo (CASCADE: info deletion propagates to its detail rows)
-DELETE FROM fdinterestslabdetail
-WHERE NOT EXISTS (
-    SELECT 1 FROM fdinterestslabinfo
-    WHERE id = fdinterestslabdetail.fdintslabinfoid
-      AND branchid = fdinterestslabdetail.branchid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_fdinterestslabdetail_fdinterestslabinfo') THEN
+        DELETE FROM fdinterestslabdetail
+        WHERE NOT EXISTS (
+            SELECT 1 FROM fdinterestslabinfo
+            WHERE id = fdinterestslabdetail.fdintslabinfoid
+              AND branchid = fdinterestslabdetail.branchid
+        );
         ALTER TABLE fdinterestslabdetail
             ADD CONSTRAINT fk_fdinterestslabdetail_fdinterestslabinfo
             FOREIGN KEY (fdintslabinfoid, branchid)
@@ -2329,14 +2329,14 @@ DO $$ BEGIN
 END $$;
 
 -- vouchersavingdetail → voucher (RESTRICT: consistent with voucherfddetail and voucherrddetail)
-DELETE FROM vouchersavingdetail
-WHERE NOT EXISTS (
-    SELECT 1 FROM voucher
-    WHERE id = vouchersavingdetail.voucherid
-      AND brid = vouchersavingdetail.brid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_vouchersavingdetail_voucher') THEN
+        DELETE FROM vouchersavingdetail
+        WHERE NOT EXISTS (
+            SELECT 1 FROM voucher
+            WHERE id = vouchersavingdetail.voucherid
+              AND brid = vouchersavingdetail.brid
+        );
         ALTER TABLE vouchersavingdetail
             ADD CONSTRAINT fk_vouchersavingdetail_voucher
             FOREIGN KEY (voucherid, brid)
@@ -2349,15 +2349,14 @@ END $$;
 -- adding RESTRICT here would break loan interest posting and recovery voucher deletions.
 
 -- accopeningbalance → accountmaster (CASCADE: opening balance is owned by the account)
--- Clean up orphaned rows before adding the FK (accounts deleted before this constraint existed)
-DELETE FROM accopeningbalance
-WHERE NOT EXISTS (
-    SELECT 1 FROM accountmaster
-    WHERE id = accopeningbalance.accountid
-      AND branchid = accopeningbalance.branchid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_accopeningbalance_accountmaster') THEN
+        DELETE FROM accopeningbalance
+        WHERE NOT EXISTS (
+            SELECT 1 FROM accountmaster
+            WHERE id = accopeningbalance.accountid
+              AND branchid = accopeningbalance.branchid
+        );
         ALTER TABLE accopeningbalance
             ADD CONSTRAINT fk_accopeningbalance_accountmaster
             FOREIGN KEY (accountid, branchid)
@@ -2367,15 +2366,15 @@ END $$;
 
 -- rdaccountdetail → accountmaster (CASCADE: DeleteRDAccountAsync calls accountmaster.Remove() directly
 -- without first removing rdaccountdetail — the service comment says "CASCADE DELETE handles rdaccountdetail")
-DELETE FROM rdaccountdetail
-WHERE accid IS NOT NULL
-  AND NOT EXISTS (
-    SELECT 1 FROM accountmaster
-    WHERE id = rdaccountdetail.accid
-      AND branchid = rdaccountdetail.brid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_rdaccountdetail_accountmaster') THEN
+        DELETE FROM rdaccountdetail
+        WHERE accid IS NOT NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM accountmaster
+            WHERE id = rdaccountdetail.accid
+              AND branchid = rdaccountdetail.brid
+        );
         ALTER TABLE rdaccountdetail
             ADD CONSTRAINT fk_rdaccountdetail_accountmaster
             FOREIGN KEY (accid, brid)
@@ -2384,14 +2383,14 @@ DO $$ BEGIN
 END $$;
 
 -- accountkistdetail → accountmaster (RESTRICT: cannot delete account while loan kist detail exists)
-DELETE FROM accountkistdetail
-WHERE NOT EXISTS (
-    SELECT 1 FROM accountmaster
-    WHERE id = accountkistdetail.accountid
-      AND branchid = accountkistdetail.brid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_accountkistdetail_accountmaster') THEN
+        DELETE FROM accountkistdetail
+        WHERE NOT EXISTS (
+            SELECT 1 FROM accountmaster
+            WHERE id = accountkistdetail.accountid
+              AND branchid = accountkistdetail.brid
+        );
         ALTER TABLE accountkistdetail
             ADD CONSTRAINT fk_accountkistdetail_accountmaster
             FOREIGN KEY (accountid, brid)
@@ -2400,14 +2399,14 @@ DO $$ BEGIN
 END $$;
 
 -- accountlimitdetail → accountmaster (RESTRICT: cannot delete account while loan limit detail exists)
-DELETE FROM accountlimitdetail
-WHERE NOT EXISTS (
-    SELECT 1 FROM accountmaster
-    WHERE id = accountlimitdetail.accountid
-      AND branchid = accountlimitdetail.brid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_accountlimitdetail_accountmaster') THEN
+        DELETE FROM accountlimitdetail
+        WHERE NOT EXISTS (
+            SELECT 1 FROM accountmaster
+            WHERE id = accountlimitdetail.accountid
+              AND branchid = accountlimitdetail.brid
+        );
         ALTER TABLE accountlimitdetail
             ADD CONSTRAINT fk_accountlimitdetail_accountmaster
             FOREIGN KEY (accountid, brid)
@@ -2416,14 +2415,14 @@ DO $$ BEGIN
 END $$;
 
 -- loanslabdetail → loanslab (RESTRICT: cannot delete a slab while detail rows exist)
-DELETE FROM loanslabdetail
-WHERE NOT EXISTS (
-    SELECT 1 FROM loanslab
-    WHERE id = loanslabdetail.slabid
-      AND brid = loanslabdetail.brid
-);
 DO $$ BEGIN
     IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_loanslabdetail_loanslab') THEN
+        DELETE FROM loanslabdetail
+        WHERE NOT EXISTS (
+            SELECT 1 FROM loanslab
+            WHERE id = loanslabdetail.slabid
+              AND brid = loanslabdetail.brid
+        );
         ALTER TABLE loanslabdetail
             ADD CONSTRAINT fk_loanslabdetail_loanslab
             FOREIGN KEY (slabid, brid)
@@ -2631,7 +2630,12 @@ ALTER TABLE autodebitaccount ADD COLUMN IF NOT EXISTS savingaccountid INTEGER NU
 
 -- itemmaster: rename taxgroupid -> taxtypeid (now binds to specific tax rate, not tax group)
 DO $$ BEGIN
-    IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'itemmaster' AND column_name = 'taxgroupid') THEN
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = 'itemmaster'::regclass
+          AND attname = 'taxgroupid'
+          AND NOT attisdropped
+    ) THEN
         ALTER TABLE itemmaster RENAME COLUMN taxgroupid TO taxtypeid;
     END IF;
 END $$;
@@ -2670,3 +2674,158 @@ CREATE TABLE IF NOT EXISTS itemopeningstock (
     value       NUMERIC(18,2)   NOT NULL DEFAULT 0,
     CONSTRAINT uq_itemopeningstock_item_loc UNIQUE (branchid, itemid, locationid)
 );
+
+-- ── Inventory Enhancements (2026-12-03) ────────────────────────────────────────
+
+-- Location master: account linking
+ALTER TABLE inventorylocation ADD COLUMN IF NOT EXISTS loadingaccid            INTEGER;
+ALTER TABLE inventorylocation ADD COLUMN IF NOT EXISTS roundoffaccid           INTEGER;
+ALTER TABLE inventorylocation ADD COLUMN IF NOT EXISTS salesmanaccid           INTEGER;
+ALTER TABLE inventorylocation ADD COLUMN IF NOT EXISTS otherdirectincomeaccid  INTEGER;
+ALTER TABLE inventorylocation ADD COLUMN IF NOT EXISTS otherdirectexpenseaccid INTEGER;
+
+-- Stock group: per-group account overrides
+ALTER TABLE stockgroup ADD COLUMN IF NOT EXISTS salesaccid          INTEGER;
+ALTER TABLE stockgroup ADD COLUMN IF NOT EXISTS purchaseaccid       INTEGER;
+ALTER TABLE stockgroup ADD COLUMN IF NOT EXISTS salesreturnaccid    INTEGER;
+ALTER TABLE stockgroup ADD COLUMN IF NOT EXISTS purchasereturnaccid INTEGER;
+ALTER TABLE stockgroup ADD COLUMN IF NOT EXISTS stocktransferaccid  INTEGER;
+
+-- Stock voucher detail: transfer location columns
+ALTER TABLE stockvoucherdetail ADD COLUMN IF NOT EXISTS fromlocationid INTEGER;
+ALTER TABLE stockvoucherdetail ADD COLUMN IF NOT EXISTS tolocationid   INTEGER;
+
+-- Stock account settings: create voucher with bill
+ALTER TABLE stockaccountsettings ADD COLUMN IF NOT EXISTS createvoucherwithbill BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- Sale Bill
+CREATE TABLE IF NOT EXISTS salebill (
+    id           SERIAL PRIMARY KEY,
+    branchid     INTEGER         NOT NULL,
+    billno       INTEGER         NOT NULL,
+    billdate     DATE            NOT NULL,
+    customertype VARCHAR(10)     NOT NULL DEFAULT 'Cash',
+    customerid   INTEGER,
+    customername VARCHAR(200),
+    locationid   INTEGER,
+    subtotal     NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    taxamount    NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    totalamount  NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    isposted     BOOLEAN         NOT NULL DEFAULT FALSE,
+    voucherid    INTEGER,
+    narration    TEXT,
+    createdat    TIMESTAMP       NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_salebill_branchid ON salebill (branchid, billno);
+
+CREATE TABLE IF NOT EXISTS salebilldetail (
+    id        SERIAL PRIMARY KEY,
+    branchid  INTEGER         NOT NULL,
+    billid    INTEGER         NOT NULL REFERENCES salebill(id) ON DELETE CASCADE,
+    itemid    INTEGER         NOT NULL,
+    locationid INTEGER,
+    qty       NUMERIC(18,4)   NOT NULL DEFAULT 0,
+    rate      NUMERIC(18,4)   NOT NULL DEFAULT 0,
+    amount    NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    taxtypeid INTEGER,
+    taxamount NUMERIC(18,2)   NOT NULL DEFAULT 0,
+    netamount NUMERIC(18,2)   NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS ix_salebilldetail_billid ON salebilldetail (billid);
+
+-- =============================================================================
+-- FIX: Replace global unique constraints on product tables with per-branch ones.
+-- Products must be unique per branch, not globally across all branches.
+-- =============================================================================
+
+-- savingproduct: drop global constraints, add per-branch composites
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'savingproduct_productcode_key') THEN
+        ALTER TABLE savingproduct DROP CONSTRAINT savingproduct_productcode_key;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'savingproduct_productname_key') THEN
+        ALTER TABLE savingproduct DROP CONSTRAINT savingproduct_productname_key;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_savingproduct_code_branch') THEN
+        ALTER TABLE savingproduct ADD CONSTRAINT uq_savingproduct_code_branch UNIQUE (productcode, branchid);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_savingproduct_name_branch') THEN
+        ALTER TABLE savingproduct ADD CONSTRAINT uq_savingproduct_name_branch UNIQUE (productname, branchid);
+    END IF;
+END $$;
+
+-- savinginterestslab: drop global slabname unique, add per-branch
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'savinginterestslab_slabname_key') THEN
+        ALTER TABLE savinginterestslab DROP CONSTRAINT savinginterestslab_slabname_key;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_savinginterestslab_name_branch') THEN
+        ALTER TABLE savinginterestslab ADD CONSTRAINT uq_savinginterestslab_name_branch UNIQUE (slabname, branchid);
+    END IF;
+END $$;
+
+-- fdproduct: drop global constraints, add per-branch composites
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fdproduct_productcode_key') THEN
+        ALTER TABLE fdproduct DROP CONSTRAINT fdproduct_productcode_key;
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fdproduct_productname_key') THEN
+        ALTER TABLE fdproduct DROP CONSTRAINT fdproduct_productname_key;
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_fdproduct_code_branch') THEN
+        ALTER TABLE fdproduct ADD CONSTRAINT uq_fdproduct_code_branch UNIQUE (productcode, branchid);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_fdproduct_name_branch') THEN
+        ALTER TABLE fdproduct ADD CONSTRAINT uq_fdproduct_name_branch UNIQUE (productname, branchid);
+    END IF;
+END $$;
+
+-- fdinterestslab: add per-branch slabname unique (no global constraint existed, just enforce per-branch)
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_fdinterestslab_name_branch') THEN
+        ALTER TABLE fdinterestslab ADD CONSTRAINT uq_fdinterestslab_name_branch UNIQUE (slabname, branchid);
+    END IF;
+END $$;
+
+-- rdproduct: add per-branch unique for productname and productcode
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_rdproduct_code_branch') THEN
+        ALTER TABLE rdproduct ADD CONSTRAINT uq_rdproduct_code_branch UNIQUE (productcode, brid);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_rdproduct_name_branch') THEN
+        ALTER TABLE rdproduct ADD CONSTRAINT uq_rdproduct_name_branch UNIQUE (productname, brid);
+    END IF;
+END $$;
+
+-- rdinterestslab: add per-branch slabname unique
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_rdinterestslab_name_branch') THEN
+        ALTER TABLE rdinterestslab ADD CONSTRAINT uq_rdinterestslab_name_branch UNIQUE (slabname, branchid);
+    END IF;
+END $$;
+
+-- loanproduct: add per-branch unique for code and productname
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_loanproduct_code_branch') THEN
+        ALTER TABLE loanproduct ADD CONSTRAINT uq_loanproduct_code_branch UNIQUE (code, brid);
+    END IF;
+END $$;
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_loanproduct_name_branch') THEN
+        ALTER TABLE loanproduct ADD CONSTRAINT uq_loanproduct_name_branch UNIQUE (productname, brid);
+    END IF;
+END $$;

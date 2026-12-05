@@ -14,4 +14,5 @@ public class StockAccountSettings
     public int salesaccid { get; set; }
     public int issueaccid { get; set; }
     public int adjustmentaccid { get; set; }
+    public bool createvoucherwithbill { get; set; } = false;
 }

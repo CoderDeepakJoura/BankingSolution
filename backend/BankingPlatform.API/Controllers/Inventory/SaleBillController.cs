@@ -1,0 +1,339 @@
+using BankingPlatform.API.Common;
+using BankingPlatform.API.Common.CommonFunctions;
+using BankingPlatform.API.DTO;
+using BankingPlatform.API.DTO.Inventory;
+using BankingPlatform.API.Service.Inventory;
+using BankingPlatform.API.Services;
+using BankingPlatform.Infrastructure.Models;
+using BankingPlatform.Infrastructure.Models.Inventory;
+using BankingPlatform.Infrastructure.Models.voucher;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+
+namespace BankingPlatform.API.Controllers.Inventory;
+
+[Route("api/[controller]")]
+[ApiController]
+[Authorize]
+public class SaleBillController : ControllerBase
+{
+    private readonly BankingDbContext _db;
+    private readonly StockVoucherService _svc;
+    private readonly CommonFunctions _cf;
+    private readonly MemberService _memberService;
+    private readonly ILogger<SaleBillController> _logger;
+
+    public SaleBillController(BankingDbContext db, StockVoucherService svc, CommonFunctions cf,
+        MemberService memberService, ILogger<SaleBillController> logger)
+    {
+        _db = db;
+        _svc = svc;
+        _cf = cf;
+        _memberService = memberService;
+        _logger = logger;
+    }
+
+    // ── List Bills ────────────────────────────────────────────────────────────
+
+    [HttpGet("list/{branchId}")]
+    public async Task<IActionResult> ListBills(int branchId, [FromQuery] bool? isPosted = null)
+    {
+        var query = _db.salebill.AsNoTracking()
+            .Where(x => x.branchid == branchId);
+
+        if (isPosted.HasValue)
+            query = query.Where(x => x.isposted == isPosted.Value);
+
+        var bills = await query
+            .OrderByDescending(x => x.billdate)
+            .ThenByDescending(x => x.billno)
+            .Select(x => new
+            {
+                x.id, x.billno, x.billdate, x.customertype,
+                x.customerid, x.customername, x.locationid,
+                x.subtotal, x.taxamount, x.totalamount,
+                x.isposted, x.voucherid, x.narration, x.createdat
+            })
+            .ToListAsync();
+
+        return Ok(new { Success = true, Data = bills });
+    }
+
+    // ── Get Single Bill ───────────────────────────────────────────────────────
+
+    [HttpGet("{id}/{branchId}")]
+    public async Task<IActionResult> GetBill(int id, int branchId)
+    {
+        var bill = await _db.salebill.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.id == id && x.branchid == branchId);
+        if (bill == null) return NotFound(new ResponseDto { Success = false, Message = "Bill not found." });
+
+        var details = await _db.salebilldetail.AsNoTracking()
+            .Where(x => x.billid == id && x.branchid == branchId)
+            .ToListAsync();
+
+        var itemIds = details.Select(d => d.itemid).Distinct().ToList();
+        var items = await _db.itemmaster.AsNoTracking()
+            .Where(x => itemIds.Contains(x.id) && x.branchid == branchId)
+            .Select(x => new { x.id, x.name }).ToListAsync();
+
+        var locName = bill.locationid.HasValue
+            ? await _db.inventorylocation.AsNoTracking()
+                .Where(x => x.id == bill.locationid && x.branchid == branchId)
+                .Select(x => x.name).FirstOrDefaultAsync()
+            : null;
+
+        var result = new SaleBillResultDTO
+        {
+            Id = bill.id, BranchId = bill.branchid, BillNo = bill.billno,
+            BillDate = bill.billdate, CustomerType = bill.customertype,
+            CustomerId = bill.customerid, CustomerName = bill.customername,
+            LocationId = bill.locationid, LocationName = locName,
+            Subtotal = bill.subtotal, TaxAmount = bill.taxamount, TotalAmount = bill.totalamount,
+            IsPosted = bill.isposted, VoucherId = bill.voucherid, Narration = bill.narration,
+            CreatedAt = bill.createdat,
+            Items = details.Select(d =>
+            {
+                var itm = items.FirstOrDefault(i => i.id == d.itemid);
+                decimal taxPct = d.amount > 0 ? Math.Round(d.taxamount / d.amount * 100, 2) : 0;
+                return new SaleBillDetailResultDTO
+                {
+                    ItemId = d.itemid, ItemName = itm?.name ?? $"Item #{d.itemid}",
+                    LocationId = d.locationid, Qty = d.qty, Rate = d.rate, Amount = d.amount,
+                    TaxTypeId = d.taxtypeid, TaxPercent = taxPct,
+                    TaxAmount = d.taxamount, NetAmount = d.netamount,
+                };
+            }).ToList(),
+        };
+
+        return Ok(new { Success = true, Data = result });
+    }
+
+    // ── Save Bill ─────────────────────────────────────────────────────────────
+
+    [HttpPost("save")]
+    public async Task<IActionResult> SaveBill([FromBody] SaleBillSaveDTO dto)
+    {
+        if (dto.Items == null || dto.Items.Count == 0)
+            return BadRequest(new ResponseDto { Success = false, Message = "At least one item is required." });
+
+        using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            // Auto-generate bill number
+            int maxBillNo = await _db.salebill.AsNoTracking()
+                .Where(x => x.branchid == dto.BranchId)
+                .MaxAsync(x => (int?)x.billno) ?? 0;
+
+            decimal subtotal = 0, totalTax = 0;
+            foreach (var item in dto.Items)
+            {
+                decimal amt = item.Qty * item.Rate;
+                decimal tax = Math.Round(amt * item.TaxPercent / 100, 2);
+                subtotal += amt;
+                totalTax += tax;
+            }
+            decimal grandTotal = subtotal + totalTax;
+
+            var bill = new SaleBill
+            {
+                branchid = dto.BranchId,
+                billno = maxBillNo + 1,
+                billdate = DateTime.SpecifyKind(dto.BillDate, DateTimeKind.Unspecified),
+                customertype = dto.CustomerType,
+                customerid = dto.CustomerId,
+                customername = dto.CustomerName?.Trim(),
+                locationid = dto.LocationId > 0 ? dto.LocationId : null,
+                subtotal = subtotal,
+                taxamount = totalTax,
+                totalamount = grandTotal,
+                narration = dto.Narration?.Trim(),
+                createdat = DateTime.Now,
+            };
+            await _db.salebill.AddAsync(bill);
+            await _db.SaveChangesAsync();
+
+            foreach (var item in dto.Items)
+            {
+                decimal amt = item.Qty * item.Rate;
+                decimal tax = Math.Round(amt * item.TaxPercent / 100, 2);
+                await _db.salebilldetail.AddAsync(new SaleBillDetail
+                {
+                    branchid = dto.BranchId,
+                    billid = bill.id,
+                    itemid = item.ItemId,
+                    locationid = item.LocationId > 0 ? item.LocationId : dto.LocationId,
+                    qty = item.Qty,
+                    rate = item.Rate,
+                    amount = amt,
+                    taxtypeid = item.TaxTypeId > 0 ? item.TaxTypeId : null,
+                    taxamount = tax,
+                    netamount = amt + tax,
+                });
+            }
+            await _db.SaveChangesAsync();
+
+            // Check if we should auto-post
+            var settings = await _db.stockaccountsettings.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.branchid == dto.BranchId);
+            if (settings?.createvoucherwithbill == true)
+            {
+                var postResult = await PostBillAsync(dto.BranchId, bill.id, grandTotal);
+                if (postResult != null)
+                {
+                    await tx.CommitAsync();
+                    return Ok(new { Success = true, Message = $"Sale bill #{bill.billno} saved and posted as voucher no. {postResult.Value}.", BillId = bill.id, BillNo = bill.billno });
+                }
+            }
+
+            await tx.CommitAsync();
+            return Ok(new { Success = true, Message = $"Sale bill #{bill.billno} saved successfully.", BillId = bill.id, BillNo = bill.billno });
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            _logger.LogError(ex, "Error saving sale bill");
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
+    }
+
+    // ── Delete Bill ───────────────────────────────────────────────────────────
+
+    [HttpDelete("{id}/{branchId}")]
+    public async Task<IActionResult> DeleteBill(int id, int branchId)
+    {
+        var bill = await _db.salebill.FirstOrDefaultAsync(x => x.id == id && x.branchid == branchId);
+        if (bill == null) return NotFound(new ResponseDto { Success = false, Message = "Bill not found." });
+        if (bill.isposted) return BadRequest(new ResponseDto { Success = false, Message = "Cannot delete a posted bill." });
+
+        var details = _db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId);
+        _db.salebilldetail.RemoveRange(details);
+        _db.salebill.Remove(bill);
+        await _db.SaveChangesAsync();
+        return Ok(new ResponseDto { Success = true, Message = "Bill deleted successfully." });
+    }
+
+    // ── Post Bills ────────────────────────────────────────────────────────────
+
+    [HttpPost("post")]
+    public async Task<IActionResult> PostBills([FromBody] PostBillsDTO dto)
+    {
+        if (dto.BillIds == null || dto.BillIds.Count == 0)
+            return BadRequest(new ResponseDto { Success = false, Message = "No bills selected." });
+
+        var posted = new List<int>();
+        var failed = new List<string>();
+
+        foreach (int billId in dto.BillIds)
+        {
+            try
+            {
+                var bill = await _db.salebill.FirstOrDefaultAsync(x => x.id == billId && x.branchid == dto.BranchId);
+                if (bill == null) { failed.Add($"Bill #{billId} not found."); continue; }
+                if (bill.isposted) { failed.Add($"Bill #{bill.billno} already posted."); continue; }
+
+                var voucherNo = await PostBillAsync(dto.BranchId, billId, bill.totalamount);
+                if (voucherNo.HasValue)
+                    posted.Add(bill.billno);
+                else
+                    failed.Add($"Bill #{bill.billno} failed to post.");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error posting bill {BillId}", billId);
+                failed.Add($"Bill #{billId} error: {ex.Message}");
+            }
+        }
+
+        string msg = $"Posted {posted.Count} bill(s).";
+        if (failed.Count > 0) msg += $" Failed: {string.Join(", ", failed)}";
+        return Ok(new { Success = failed.Count == 0, Message = msg, Posted = posted, Failed = failed });
+    }
+
+    // ── Internal: post one bill ───────────────────────────────────────────────
+
+    private async Task<int?> PostBillAsync(int branchId, int billId, decimal grandTotal)
+    {
+        var bill = await _db.salebill.FirstOrDefaultAsync(x => x.id == billId && x.branchid == branchId);
+        if (bill == null || bill.isposted) return null;
+
+        var details = await _db.salebilldetail.AsNoTracking()
+            .Where(x => x.billid == billId && x.branchid == branchId)
+            .ToListAsync();
+
+        var settings = await _db.stockaccountsettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.branchid == branchId);
+        if (settings == null) return null;
+
+        decimal subtotal = details.Sum(d => d.amount);
+        decimal totalTax = details.Sum(d => d.taxamount);
+
+        using var lease = await _cf.ReserveVoucherNoAsync(branchId, bill.billdate);
+        int voucherNo = lease.VoucherNo;
+        bool autoVerify = await _cf.IsAutoVerification(branchId);
+        string voucherStatus = autoVerify ? "V" : "A";
+        DateTime valueDate = DateTime.SpecifyKind(bill.billdate, DateTimeKind.Utc);
+        int userId = int.Parse(_cf.GetCurrentUserId()!);
+        string narration = bill.narration ?? $"Sale Bill #{bill.billno}";
+
+        var voucher = new Voucher
+        {
+            BrID = branchId,
+            VoucherNo = voucherNo,
+            VoucherType = (int)Enums.VoucherType.Stock,
+            VoucherSubType = (int)Enums.VoucherSubType.StockSale,
+            VoucherDate = DateTime.SpecifyKind(bill.billdate, DateTimeKind.Unspecified),
+            ActualTime = DateTime.SpecifyKind(DateTime.Now, DateTimeKind.Unspecified),
+            VoucherNarration = narration,
+            VoucherStatus = voucherStatus,
+            AddedBy = userId,
+            ModifiedBy = 0,
+            VerifiedBy = autoVerify ? userId : 0,
+            OtherBrID = 0,
+        };
+        await _db.voucher.AddAsync(voucher);
+        await _db.SaveChangesAsync();
+
+        foreach (var d in details)
+        {
+            await _db.stockvoucherdetail.AddAsync(new StockVoucherDetail
+            {
+                branchid = branchId,
+                voucherid = voucher.Id,
+                itemid = d.itemid,
+                locationid = d.locationid,
+                qty = d.qty,
+                rate = d.rate,
+                amount = d.amount,
+                taxtypeid = d.taxtypeid,
+                taxamount = d.taxamount,
+                netamount = d.netamount,
+            });
+        }
+
+        // GL: Dr=Customer/Cash, Cr=Sales, Cr=GST
+        int partyAccId = bill.customerid ?? 0;
+        if (partyAccId > 0)
+        {
+            long headCode = await _cf.GetAccountHeadCodeFromAccId(partyAccId, branchId);
+            var drLine = _memberService.voucherCreditDebitDetails(
+                headCode, partyAccId, branchId, Enums.VoucherStatus.Dr.ToString(),
+                narration, grandTotal, voucherStatus, valueDate, "Dr", voucher.Id, 1);
+            await _db.vouchercreditdebitdetails.AddAsync(drLine);
+        }
+
+        long salesHead = await _cf.GetAccountHeadCodeFromAccId(settings.salesaccid, branchId);
+        var crLine = _memberService.voucherCreditDebitDetails(
+            salesHead, settings.salesaccid, branchId, Enums.VoucherStatus.Cr.ToString(),
+            narration, subtotal, voucherStatus, valueDate, "Cr", voucher.Id, 2);
+        await _db.vouchercreditdebitdetails.AddAsync(crLine);
+
+        // Mark bill as posted
+        bill.isposted = true;
+        bill.voucherid = voucher.Id;
+        await _db.SaveChangesAsync();
+
+        return voucherNo;
+    }
+}

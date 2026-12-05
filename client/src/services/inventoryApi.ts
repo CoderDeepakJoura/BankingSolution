@@ -4,9 +4,13 @@ import api from './api';
 
 export interface InventoryLocation {
   id: number; branchid: number; code: string; name: string; description?: string; isactive: boolean;
+  loadingaccid?: number; roundoffaccid?: number; salesmanaccid?: number;
+  otherdirectincomeaccid?: number; otherdirectexpenseaccid?: number;
 }
 export interface StockGroup {
   id: number; branchid: number; code: string; name: string; parentid?: number; isactive: boolean;
+  salesaccid?: number; purchaseaccid?: number; salesreturnaccid?: number;
+  purchasereturnaccid?: number; stocktransferaccid?: number;
 }
 export interface UnitItem {
   id: number; branchid: number; code: string; name: string; isactive: boolean;
@@ -83,6 +87,43 @@ export interface StockAccountSettings {
   salesAccId: number;    salesAccName?: string;
   issueAccId: number;    issueAccName?: string;
   adjustmentAccId: number; adjustmentAccName?: string;
+  createVoucherWithBill: boolean;
+}
+
+export interface StockLocationBalance {
+  itemId: number; itemCode: string; itemName: string; unitName: string; availableQty: number;
+}
+
+export interface StockBillSummary {
+  voucherId: number; voucherNo: number; voucherDate: string; partyName: string; total: number;
+}
+
+export interface StockBillDetail {
+  itemId: number; itemName: string; locationId?: number; locationName: string;
+  originalQty: number; alreadyReturnedQty: number; returnableQty: number;
+  rate: number; taxTypeId?: number; taxPercent: number;
+}
+
+export interface SaleBillSummary {
+  id: number; billno: number; billdate: string; customertype: string;
+  customerid?: number; customername?: string; locationid?: number;
+  subtotal: number; taxamount: number; totalamount: number;
+  isposted: boolean; voucherid?: number; narration?: string; createdat: string;
+}
+
+export interface SaleBillResult {
+  id: number; branchId: number; billNo: number; billDate: string;
+  customerType: string; customerId?: number; customerName?: string;
+  locationId?: number; locationName?: string;
+  subtotal: number; taxAmount: number; totalAmount: number;
+  isPosted: boolean; voucherId?: number; narration?: string; createdAt: string;
+  items: SaleBillDetailResult[];
+}
+
+export interface SaleBillDetailResult {
+  itemId: number; itemName: string; locationId?: number;
+  qty: number; rate: number; amount: number;
+  taxTypeId?: number; taxPercent: number; taxAmount: number; netAmount: number;
 }
 
 export interface StockVoucherItem {
@@ -115,6 +156,46 @@ export const getStockVoucherById = (voucherId: number, branchId: number) =>
 
 export const getStockBalance = (branchId: number) =>
   api.makeRequest<StockBalanceRow[]>(`/StockVoucher/balance/${branchId}`, { method: 'GET' });
+
+export const getStockBalanceByLocation = (branchId: number, locationId: number) =>
+  api.makeRequest<StockLocationBalance[]>(`/StockVoucher/stock_balance_by_location/${branchId}/${locationId}`, { method: 'GET' });
+
+export const getAvailableQty = (branchId: number, itemId: number, locationId: number) =>
+  api.makeRequest<{ availableQty: number }>(`/StockVoucher/available_qty/${branchId}/${itemId}/${locationId}`, { method: 'GET' });
+
+export const getPurchaseBills = (branchId: number) =>
+  api.makeRequest<StockBillSummary[]>(`/StockVoucher/purchase_bills/${branchId}`, { method: 'GET' });
+
+export const getPurchaseBillDetails = (voucherId: number, branchId: number) =>
+  api.makeRequest<StockBillDetail[]>(`/StockVoucher/purchase_bill_details/${voucherId}/${branchId}`, { method: 'GET' });
+
+export const getSaleBills = (branchId: number) =>
+  api.makeRequest<StockBillSummary[]>(`/StockVoucher/sale_bills/${branchId}`, { method: 'GET' });
+
+export const getSaleBillDetails = (voucherId: number, branchId: number) =>
+  api.makeRequest<StockBillDetail[]>(`/StockVoucher/sale_bill_details/${voucherId}/${branchId}`, { method: 'GET' });
+
+export const getNextItemCode = (branchId: number) =>
+  api.makeRequest<{ code: string }>(`/InventoryMaster/next_item_code/${branchId}`, { method: 'GET' });
+
+// ── Sale Bill ─────────────────────────────────────────────────────────────────
+
+export const listSaleBills = (branchId: number, isPosted?: boolean) => {
+  const q = isPosted !== undefined ? `?isPosted=${isPosted}` : '';
+  return api.makeRequest<SaleBillSummary[]>(`/SaleBill/list/${branchId}${q}`, { method: 'GET' });
+};
+
+export const getSaleBill = (id: number, branchId: number) =>
+  api.makeRequest<SaleBillResult>(`/SaleBill/${id}/${branchId}`, { method: 'GET' });
+
+export const saveSaleBill = (dto: object) =>
+  api.makeRequest(`/SaleBill/save`, { method: 'POST', body: JSON.stringify(dto) });
+
+export const deleteSaleBill = (id: number, branchId: number) =>
+  api.makeRequest(`/SaleBill/${id}/${branchId}`, { method: 'DELETE' });
+
+export const postSaleBills = (dto: object) =>
+  api.makeRequest(`/SaleBill/post`, { method: 'POST', body: JSON.stringify(dto) });
 
 // ── Item Opening Stock (per-location) ─────────────────────────────────────────
 

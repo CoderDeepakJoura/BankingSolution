@@ -5,7 +5,35 @@ import Swal from "sweetalert2";
 import { FaArrowLeft, FaLayerGroup, FaPlus, FaEdit, FaTrash, FaSearch } from "react-icons/fa";
 import { useSelector } from "react-redux";
 import { RootState } from "../../redux";
+import Select from "react-select";
 import * as inventoryApi from "../../services/inventoryApi";
+import commonservice from "../../services/common/commonservice";
+
+interface AccOption { value: number; label: string; }
+
+const SEL_SM = {
+  control: (b: any, s: any) => ({
+    ...b,
+    minHeight: "42px",
+    borderWidth: "2px",
+    borderColor: s.isFocused ? "#6366f1" : "#e5e7eb",
+    borderRadius: "0.5rem",
+    boxShadow: s.isFocused ? "0 0 0 2px rgba(99,102,241,0.15)" : "none",
+    backgroundColor: "#fff",
+    "&:hover": { borderColor: "#6366f1" },
+    fontSize: "14px",
+    cursor: "pointer",
+  }),
+  placeholder: (b: any) => ({ ...b, color: "#9ca3af", fontSize: "14px" }),
+  singleValue: (b: any) => ({ ...b, color: "#374151", fontSize: "14px" }),
+  menuPortal: (b: any) => ({ ...b, zIndex: 9999 }),
+};
+
+const EMPTY_FORM = {
+  code: "", name: "", parentid: 0, isactive: true,
+  salesaccid: 0, purchaseaccid: 0, salesreturnaccid: 0,
+  purchasereturnaccid: 0, stocktransferaccid: 0,
+};
 
 const StockGroupOperations: React.FC = () => {
   const navigate = useNavigate();
@@ -16,14 +44,22 @@ const StockGroupOperations: React.FC = () => {
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [editItem, setEditItem] = useState<inventoryApi.StockGroup | null>(null);
-  const [form, setForm] = useState({ code: "", name: "", parentid: 0, isactive: true });
+  const [form, setForm] = useState({ ...EMPTY_FORM });
   const [saving, setSaving] = useState(false);
+  const [accOptions, setAccOptions] = useState<AccOption[]>([]);
 
   const fetchData = async () => {
     setLoading(true);
     try {
-      const res = await inventoryApi.getStockGroups(branchId);
-      setItems(res.data ?? []);
+      const [grpRes, accRes] = await Promise.allSettled([
+        inventoryApi.getStockGroups(branchId),
+        commonservice.accounts_by_type(branchId, 3),
+      ]);
+      setItems(grpRes.status === 'fulfilled' ? (grpRes.value.data ?? []) : []);
+      if (accRes.status === 'fulfilled') {
+        const list: any[] = (accRes.value as any).data || [];
+        setAccOptions(list.map((a: any) => ({ value: a.accId, label: a.accountName })));
+      }
     } catch {
       setItems([]);
     } finally {
@@ -35,19 +71,34 @@ const StockGroupOperations: React.FC = () => {
 
   const openAdd = () => {
     setEditItem(null);
-    setForm({ code: "", name: "", parentid: 0, isactive: true });
+    setForm({ ...EMPTY_FORM });
   };
 
   const openEdit = (item: inventoryApi.StockGroup) => {
     setEditItem(item);
-    setForm({ code: item.code, name: item.name, parentid: item.parentid ?? 0, isactive: item.isactive });
+    setForm({
+      code: item.code, name: item.name, parentid: item.parentid ?? 0, isactive: item.isactive,
+      salesaccid: item.salesaccid ?? 0,
+      purchaseaccid: item.purchaseaccid ?? 0,
+      salesreturnaccid: item.salesreturnaccid ?? 0,
+      purchasereturnaccid: item.purchasereturnaccid ?? 0,
+      stocktransferaccid: item.stocktransferaccid ?? 0,
+    });
   };
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
-      const payload = { Id: editItem?.id ?? 0, BranchId: branchId, Code: form.code, Name: form.name, ParentId: form.parentid || null, IsActive: form.isactive };
+      const payload = {
+        Id: editItem?.id ?? 0, BranchId: branchId, Code: form.code, Name: form.name,
+        ParentId: form.parentid || null, IsActive: form.isactive,
+        SalesAccId: form.salesaccid || null,
+        PurchaseAccId: form.purchaseaccid || null,
+        SalesReturnAccId: form.salesreturnaccid || null,
+        PurchaseReturnAccId: form.purchasereturnaccid || null,
+        StockTransferAccId: form.stocktransferaccid || null,
+      };
       const res = editItem
         ? await inventoryApi.modifyStockGroup(payload)
         : await inventoryApi.createStockGroup(payload);
@@ -147,6 +198,34 @@ const StockGroupOperations: React.FC = () => {
                   {editItem && (
                     <button type="button" onClick={openAdd} className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg font-medium text-sm">Cancel</button>
                   )}
+                </div>
+              </div>
+
+              {/* Account Linking */}
+              <div className="mt-4 border-t pt-4">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Account Overrides (Optional — overrides global Stock Account Settings)</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  {[
+                    { label: "Sales A/c", key: "salesaccid" },
+                    { label: "Purchase A/c", key: "purchaseaccid" },
+                    { label: "Sales Return A/c", key: "salesreturnaccid" },
+                    { label: "Purchase Return A/c", key: "purchasereturnaccid" },
+                    { label: "Stock Transfer A/c", key: "stocktransferaccid" },
+                  ].map(({ label, key }) => (
+                    <div key={key}>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">{label}</label>
+                      <Select
+                        options={accOptions}
+                        value={accOptions.find(a => a.value === (form as any)[key]) || null}
+                        onChange={o => setForm(f => ({ ...f, [key]: o?.value || 0 }))}
+                        isClearable
+                        placeholder="None"
+                        styles={SEL_SM}
+                        menuPortalTarget={document.body}
+                        menuPosition="fixed"
+                      />
+                    </div>
+                  ))}
                 </div>
               </div>
             </form>

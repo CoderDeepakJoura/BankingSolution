@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using System;
+using System.Security.Claims;
 using System.Threading.Tasks;
 
 namespace BankingPlatform.API.Controllers
@@ -152,12 +153,17 @@ namespace BankingPlatform.API.Controllers
         {
             try
             {
+                int.TryParse(User.FindFirst("branchId")?.Value, out int callerBranchId);
+                var callerIsMain = await _service.IsMainBranchAsync(callerBranchId);
+                if (!callerIsMain)
+                    return BadRequest(new ResponseDto { Success = false, Message = "Only the main (HO) branch is allowed to delete branches." });
+
                 var result = await _service.DeleteBranchAsync(branchId, societyId);
                 if (result != "Success")
-                    return NotFound(new ResponseDto
+                    return BadRequest(new ResponseDto
                     {
                         Success = false,
-                        Message = "Some error occurred while deleting Branch."
+                        Message = result
                     });
 
                 return Ok(new ResponseDto

@@ -33,7 +33,11 @@ public class InventoryMasterController : ControllerBase
         var items = await _db.inventorylocation.AsNoTracking()
             .Where(x => x.branchid == branchId)
             .OrderBy(x => x.name)
-            .Select(x => new { x.id, x.branchid, x.code, x.name, x.description, x.isactive })
+            .Select(x => new {
+                x.id, x.branchid, x.code, x.name, x.description, x.isactive,
+                x.loadingaccid, x.roundoffaccid, x.salesmanaccid,
+                x.otherdirectincomeaccid, x.otherdirectexpenseaccid
+            })
             .ToListAsync();
         return Ok(new { success = true, data = items });
     }
@@ -53,7 +57,12 @@ public class InventoryMasterController : ControllerBase
                 code = dto.Code.Trim(),
                 name = dto.Name.Trim(),
                 description = dto.Description?.Trim(),
-                isactive = dto.IsActive
+                isactive = dto.IsActive,
+                loadingaccid = dto.LoadingAccId > 0 ? dto.LoadingAccId : null,
+                roundoffaccid = dto.RoundOffAccId > 0 ? dto.RoundOffAccId : null,
+                salesmanaccid = dto.SalesmanAccId > 0 ? dto.SalesmanAccId : null,
+                otherdirectincomeaccid = dto.OtherDirectIncomeAccId > 0 ? dto.OtherDirectIncomeAccId : null,
+                otherdirectexpenseaccid = dto.OtherDirectExpenseAccId > 0 ? dto.OtherDirectExpenseAccId : null,
             });
             await _db.SaveChangesAsync();
             return Ok(new ResponseDto { Success = true, Message = "Location saved successfully." });
@@ -81,6 +90,11 @@ public class InventoryMasterController : ControllerBase
             entity.name = dto.Name.Trim();
             entity.description = dto.Description?.Trim();
             entity.isactive = dto.IsActive;
+            entity.loadingaccid = dto.LoadingAccId > 0 ? dto.LoadingAccId : null;
+            entity.roundoffaccid = dto.RoundOffAccId > 0 ? dto.RoundOffAccId : null;
+            entity.salesmanaccid = dto.SalesmanAccId > 0 ? dto.SalesmanAccId : null;
+            entity.otherdirectincomeaccid = dto.OtherDirectIncomeAccId > 0 ? dto.OtherDirectIncomeAccId : null;
+            entity.otherdirectexpenseaccid = dto.OtherDirectExpenseAccId > 0 ? dto.OtherDirectExpenseAccId : null;
             await _db.SaveChangesAsync();
             return Ok(new ResponseDto { Success = true, Message = "Location updated successfully." });
         }
@@ -123,7 +137,11 @@ public class InventoryMasterController : ControllerBase
         var items = await _db.stockgroup.AsNoTracking()
             .Where(x => x.branchid == branchId)
             .OrderBy(x => x.name)
-            .Select(x => new { x.id, x.branchid, x.code, x.name, x.parentid, x.isactive })
+            .Select(x => new {
+                x.id, x.branchid, x.code, x.name, x.parentid, x.isactive,
+                x.salesaccid, x.purchaseaccid, x.salesreturnaccid,
+                x.purchasereturnaccid, x.stocktransferaccid
+            })
             .ToListAsync();
         return Ok(new { success = true, data = items });
     }
@@ -143,7 +161,12 @@ public class InventoryMasterController : ControllerBase
                 code = dto.Code.Trim(),
                 name = dto.Name.Trim(),
                 parentid = dto.ParentId > 0 ? dto.ParentId : null,
-                isactive = dto.IsActive
+                isactive = dto.IsActive,
+                salesaccid = dto.SalesAccId > 0 ? dto.SalesAccId : null,
+                purchaseaccid = dto.PurchaseAccId > 0 ? dto.PurchaseAccId : null,
+                salesreturnaccid = dto.SalesReturnAccId > 0 ? dto.SalesReturnAccId : null,
+                purchasereturnaccid = dto.PurchaseReturnAccId > 0 ? dto.PurchaseReturnAccId : null,
+                stocktransferaccid = dto.StockTransferAccId > 0 ? dto.StockTransferAccId : null,
             });
             await _db.SaveChangesAsync();
             return Ok(new ResponseDto { Success = true, Message = "Stock group saved successfully." });
@@ -171,6 +194,11 @@ public class InventoryMasterController : ControllerBase
             entity.name = dto.Name.Trim();
             entity.parentid = dto.ParentId > 0 ? dto.ParentId : null;
             entity.isactive = dto.IsActive;
+            entity.salesaccid = dto.SalesAccId > 0 ? dto.SalesAccId : null;
+            entity.purchaseaccid = dto.PurchaseAccId > 0 ? dto.PurchaseAccId : null;
+            entity.salesreturnaccid = dto.SalesReturnAccId > 0 ? dto.SalesReturnAccId : null;
+            entity.purchasereturnaccid = dto.PurchaseReturnAccId > 0 ? dto.PurchaseReturnAccId : null;
+            entity.stocktransferaccid = dto.StockTransferAccId > 0 ? dto.StockTransferAccId : null;
             await _db.SaveChangesAsync();
             return Ok(new ResponseDto { Success = true, Message = "Stock group updated successfully." });
         }
@@ -412,6 +440,26 @@ public class InventoryMasterController : ControllerBase
         }
     }
 
+    // ── Next Item Code ─────────────────────────────────────────────────────────
+
+    [Authorize, HttpGet("next_item_code/{branchId}")]
+    public async Task<IActionResult> GetNextItemCode([FromRoute] int branchId)
+    {
+        var codes = await _db.itemmaster.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .Select(x => x.code)
+            .ToListAsync();
+
+        int max = codes
+            .Where(c => int.TryParse(c, out _))
+            .Select(c => int.Parse(c))
+            .DefaultIfEmpty(0)
+            .Max();
+
+        string nextCode = (max + 1).ToString("D4");
+        return Ok(new { success = true, code = nextCode });
+    }
+
     // ── Item Opening Stock (per-location) ──────────────────────────────────────
 
     [Authorize, HttpGet("opening_stock/{branchId}/{itemId}")]
@@ -467,8 +515,15 @@ public class InventoryMasterController : ControllerBase
 
 // ── DTOs ──────────────────────────────────────────────────────────────────────
 
-public record InventoryLocationDto(int Id, int BranchId, string Code, string Name, string? Description, bool IsActive);
-public record StockGroupDto(int Id, int BranchId, string Code, string Name, int? ParentId, bool IsActive);
+public record InventoryLocationDto(
+    int Id, int BranchId, string Code, string Name, string? Description, bool IsActive,
+    int? LoadingAccId, int? RoundOffAccId, int? SalesmanAccId,
+    int? OtherDirectIncomeAccId, int? OtherDirectExpenseAccId);
+
+public record StockGroupDto(
+    int Id, int BranchId, string Code, string Name, int? ParentId, bool IsActive,
+    int? SalesAccId, int? PurchaseAccId, int? SalesReturnAccId,
+    int? PurchaseReturnAccId, int? StockTransferAccId);
 public record UnitDto(int Id, int BranchId, string Code, string Name, bool IsActive);
 public record ItemMasterDto(
     int Id, int BranchId, string Code, string Name,

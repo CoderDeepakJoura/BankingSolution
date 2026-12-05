@@ -92,13 +92,13 @@ const BranchTable: React.FC<BranchTableProps> = ({
                   >
                     <FaEdit className="text-lg" />
                   </button>
-                  {/* <button
+                  <button
                     onClick={() => handleDelete(branch)}
                     className="p-2 text-red-600 hover:text-red-800 hover:bg-red-100 rounded-lg transition-all duration-200"
                     title="Delete Branch"
                   >
                     <FaTrash className="text-lg" />
-                  </button> */}
+                  </button>
                 </div>
               </td>
             </tr>

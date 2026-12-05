@@ -15,6 +15,17 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.26",
+    date: "2026-12-05",
+    changes: [
+      { type: "new", text: "Branch Master: delete button added — branches with existing members, accounts, or vouchers are blocked from deletion with a specific reason" },
+      { type: "new", text: "Branch Master: restricted to main (HO) branch only — menu item and routes are hidden for all other branches; delete endpoint also enforces this server-side" },
+      { type: "new", text: "Branch Master: creating a new branch now automatically seeds all product masters (Saving, FD, RD, Loan) including posting heads, branch-wise rules, and interest slabs from the HO branch" },
+      { type: "fix", text: "Branch Master: add branch now shows a loading indicator during save (which includes product seeding) and awaits the success dialog so the confirmation is not missed" },
+      { type: "new", text: "Inventory: Sale Bill, Purchase Return, Sale Return, Stock Transfer screens added" },
+    ],
+  },
+  {
     version: "1.1.25",
     date: "2026-12-03",
     changes: [

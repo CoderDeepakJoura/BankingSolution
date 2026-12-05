@@ -239,6 +239,11 @@ import UnitOperations from "../pages/inventory/unit-operations";
 import ItemMasterOperations from "../pages/inventory/item-master-operations";
 import StockAccountSettings from "../pages/inventory/stock-account-settings";
 import StockVoucher from "../pages/inventory/stock-voucher";
+import StockTransfer from "../pages/inventory/stock-transfer";
+import SaleBill from "../pages/inventory/sale-bill";
+import BillPosting from "../pages/inventory/bill-posting";
+import PurchaseReturn from "../pages/inventory/purchase-return";
+import SaleReturn from "../pages/inventory/sale-return";
 
 export interface RouteEntry {
   path: string;
@@ -249,6 +254,8 @@ export interface RouteEntry {
   category?: string;
   /** If true, only shown in sidebar/search for super-user accounts. */
   suOnly?: boolean;
+  /** If true, only shown in sidebar/search when logged into the main (HO) branch. */
+  mainBranchOnly?: boolean;
 }
 
 // ─── ROUTE REGISTRY ─────────────────────────────────────────────────────────
@@ -305,9 +312,9 @@ export const ROUTES: RouteEntry[] = [
   { path: "/accounthead",                element: <AccountHeadMaster />, suOnly: true },
   { path: "/accounthead-info",           element: <AccountHeadData />, suOnly: true },
 
-  { path: "/branchmaster-operations",    element: <BranchMasterOperations />,    label: "Branch Master",            category: "Miscellaneous Masters" },
-  { path: "/branchmaster",               element: <BranchMaster /> },
-  { path: "/branchmaster-info",          element: <BranchMasterData /> },
+  { path: "/branchmaster-operations",    element: <BranchMasterOperations />,    label: "Branch Master",            category: "Miscellaneous Masters", mainBranchOnly: true },
+  { path: "/branchmaster",               element: <BranchMaster />,             mainBranchOnly: true },
+  { path: "/branchmaster-info",          element: <BranchMasterData />,         mainBranchOnly: true },
 
   { path: "/caste-operations",           element: <CasteOperations />,           label: "Caste Master",             category: "Miscellaneous Masters" },
   { path: "/caste",                      element: <CasteMaster /> },
@@ -611,6 +618,11 @@ export const ROUTES: RouteEntry[] = [
   { path: "/units",                           element: <UnitOperations />,              label: "Units of Measure",         category: "Inventory" },
   { path: "/item-master",                     element: <ItemMasterOperations />,        label: "Item Master",              category: "Inventory" },
   { path: "/stock-voucher",                   element: <StockVoucher />,               label: "Stock Transactions",       category: "Inventory" },
+  { path: "/stock-transfer",                  element: <StockTransfer />,              label: "Stock Transfer",           category: "Inventory" },
+  { path: "/sale-bill",                       element: <SaleBill />,                   label: "Sale Bill",                category: "Inventory" },
+  { path: "/bill-posting",                    element: <BillPosting />,                label: "Bill Posting",             category: "Inventory" },
+  { path: "/purchase-return",                 element: <PurchaseReturn />,             label: "Purchase Return",          category: "Inventory" },
+  { path: "/sale-return",                     element: <SaleReturn />,                 label: "Sale Return",              category: "Inventory" },
   { path: "/stock-account-settings",          element: <StockAccountSettings />,       label: "Stock Account Settings",   category: "Inventory" },
 ];
 

@@ -141,6 +141,7 @@
             StockSaleReturn     = 68,   // Reversal of sale
             StockAdjustmentIn   = 69,   // Dr=Stock A/c or Purchase A/c, Cr=Adjustment A/c
             StockAdjustmentOut  = 70,   // Dr=Adjustment A/c, Cr=Stock A/c or Purchase A/c
+            StockTransfer       = 71,   // Dr=StockTransfer A/c (From Location), Cr=StockTransfer A/c (To Location)
         }
 
         public enum VoucherStatus

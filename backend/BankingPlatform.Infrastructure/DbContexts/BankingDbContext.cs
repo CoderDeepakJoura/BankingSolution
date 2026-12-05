@@ -206,6 +206,8 @@ public partial class BankingDbContext : DbContext
     public virtual DbSet<StockAccountSettings> stockaccountsettings { get; set; }
     public virtual DbSet<StockVoucherDetail> stockvoucherdetail { get; set; }
     public virtual DbSet<ItemOpeningStock> itemopeningstock { get; set; }
+    public virtual DbSet<SaleBill> salebill { get; set; }
+    public virtual DbSet<SaleBillDetail> salebilldetail { get; set; }
 
     // ── Audit logging ────────────────────────────────────────────────────────────
 

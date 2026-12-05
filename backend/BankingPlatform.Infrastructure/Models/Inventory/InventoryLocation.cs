@@ -8,4 +8,11 @@ public class InventoryLocation
     public string name { get; set; } = null!;
     public string? description { get; set; }
     public bool isactive { get; set; } = true;
+
+    // Account linking
+    public int? loadingaccid { get; set; }
+    public int? roundoffaccid { get; set; }
+    public int? salesmanaccid { get; set; }
+    public int? otherdirectincomeaccid { get; set; }
+    public int? otherdirectexpenseaccid { get; set; }
 }

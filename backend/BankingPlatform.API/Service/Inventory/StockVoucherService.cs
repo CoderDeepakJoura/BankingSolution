@@ -37,6 +37,7 @@ public class StockVoucherService
             SalesAccId = row.salesaccid,
             IssueAccId = row.issueaccid,
             AdjustmentAccId = row.adjustmentaccid,
+            CreateVoucherWithBill = row.createvoucherwithbill,
             PurchaseAccName = await GetAccName(row.purchaseaccid, branchId),
             SalesAccName = await GetAccName(row.salesaccid, branchId),
             IssueAccName = await GetAccName(row.issueaccid, branchId),
@@ -56,6 +57,7 @@ public class StockVoucherService
                 salesaccid = dto.SalesAccId,
                 issueaccid = dto.IssueAccId,
                 adjustmentaccid = dto.AdjustmentAccId,
+                createvoucherwithbill = dto.CreateVoucherWithBill,
             });
         }
         else
@@ -64,6 +66,7 @@ public class StockVoucherService
             row.salesaccid = dto.SalesAccId;
             row.issueaccid = dto.IssueAccId;
             row.adjustmentaccid = dto.AdjustmentAccId;
+            row.createvoucherwithbill = dto.CreateVoucherWithBill;
         }
         await _db.SaveChangesAsync();
     }
@@ -132,6 +135,22 @@ public class StockVoucherService
             await _db.voucher.AddAsync(voucher);
             await _db.SaveChangesAsync();
 
+            // 1b. Validate stock availability for StockSale
+            if (subType == (int)Enums.VoucherSubType.StockSale)
+            {
+                foreach (var item in dto.Items)
+                {
+                    var available = await CalculateAvailableQtyAsync(dto.BranchId, item.ItemId, item.LocationId ?? 0);
+                    if (item.Qty > available)
+                    {
+                        var itemName = await _db.itemmaster.AsNoTracking()
+                            .Where(x => x.id == item.ItemId && x.branchid == dto.BranchId)
+                            .Select(x => x.name).FirstOrDefaultAsync() ?? $"Item #{item.ItemId}";
+                        return ($"Insufficient Stock! Sale Quantity ({item.Qty}) exceeds Available Stock Quantity ({available}) for item '{itemName}'.", 0);
+                    }
+                }
+            }
+
             // 2. Insert stock item detail rows
             foreach (var item in dto.Items)
             {
@@ -143,6 +162,8 @@ public class StockVoucherService
                     voucherid = voucher.Id,
                     itemid = item.ItemId,
                     locationid = item.LocationId,
+                    fromlocationid = item.FromLocationId,
+                    tolocationid = item.ToLocationId,
                     qty = item.Qty,
                     rate = item.Rate,
                     amount = amt,
@@ -154,7 +175,21 @@ public class StockVoucherService
 
             // 3. Build GL entries based on sub-type
             int row = 1;
-            var glLines = BuildGLLines(subType, settings, dto.PartyAccId, subtotal, totalTax, grandTotal);
+            int transferAccId = 0;
+            if (subType == (int)Enums.VoucherSubType.StockTransfer && dto.Items.Count > 0)
+            {
+                var firstItem = await _db.itemmaster.AsNoTracking()
+                    .Where(x => x.id == dto.Items[0].ItemId && x.branchid == dto.BranchId)
+                    .Select(x => new { x.stockgroupid }).FirstOrDefaultAsync();
+                if (firstItem != null)
+                {
+                    var grp = await _db.stockgroup.AsNoTracking()
+                        .Where(x => x.id == firstItem.stockgroupid && x.branchid == dto.BranchId)
+                        .Select(x => new { x.stocktransferaccid }).FirstOrDefaultAsync();
+                    transferAccId = grp?.stocktransferaccid ?? 0;
+                }
+            }
+            var glLines = BuildGLLines(subType, settings, dto.PartyAccId, subtotal, totalTax, grandTotal, transferAccId);
             foreach (var (accId, entryType, amount) in glLines)
             {
                 if (accId <= 0 || amount == 0) continue;
@@ -326,6 +361,8 @@ public class StockVoucherService
                     voucherid = voucherId,
                     itemid = item.ItemId,
                     locationid = item.LocationId,
+                    fromlocationid = item.FromLocationId,
+                    tolocationid = item.ToLocationId,
                     qty = item.Qty,
                     rate = item.Rate,
                     amount = amt,
@@ -340,7 +377,21 @@ public class StockVoucherService
             DateTime valueDate = DateTime.SpecifyKind(dto.VoucherDate, DateTimeKind.Utc);
             bool autoVerify = await _cf.IsAutoVerification(dto.BranchId);
             string voucherStatus = autoVerify ? "V" : "A";
-            var glLines = BuildGLLines(subType, settings, dto.PartyAccId, subtotal, totalTax, grandTotal);
+            int transferAccIdUpd = 0;
+            if (subType == (int)Enums.VoucherSubType.StockTransfer && dto.Items.Count > 0)
+            {
+                var firstItem2 = await _db.itemmaster.AsNoTracking()
+                    .Where(x => x.id == dto.Items[0].ItemId && x.branchid == dto.BranchId)
+                    .Select(x => new { x.stockgroupid }).FirstOrDefaultAsync();
+                if (firstItem2 != null)
+                {
+                    var grp2 = await _db.stockgroup.AsNoTracking()
+                        .Where(x => x.id == firstItem2.stockgroupid && x.branchid == dto.BranchId)
+                        .Select(x => new { x.stocktransferaccid }).FirstOrDefaultAsync();
+                    transferAccIdUpd = grp2?.stocktransferaccid ?? 0;
+                }
+            }
+            var glLines = BuildGLLines(subType, settings, dto.PartyAccId, subtotal, totalTax, grandTotal, transferAccIdUpd);
             foreach (var (accId, entryType, amount) in glLines)
             {
                 if (accId <= 0 || amount == 0) continue;
@@ -447,7 +498,8 @@ public class StockVoucherService
     // Returns GL line tuples: (accountId, Dr/Cr, amount)
     private static List<(int AccId, string EntryType, decimal Amount)> BuildGLLines(
         int subType, StockAccountSettings s, int partyAccId,
-        decimal subtotal, decimal totalTax, decimal grandTotal)
+        decimal subtotal, decimal totalTax, decimal grandTotal,
+        int transferAccId = 0)
     {
         var lines = new List<(int, string, decimal)>();
 
@@ -490,6 +542,13 @@ public class StockVoucherService
             lines.Add((s.adjustmentaccid, "Dr", subtotal));
             lines.Add((s.purchaseaccid, "Cr", subtotal));
         }
+        else if (subType == (int)Enums.VoucherSubType.StockTransfer)
+        {
+            // Transfer uses stocktransferaccid from group if available, else purchaseaccid fallback
+            // Both Dr and Cr go to the same transfer account (net-zero — location tracking is in stockvoucherdetail)
+            lines.Add((transferAccId > 0 ? transferAccId : s.purchaseaccid, "Dr", subtotal));
+            lines.Add((transferAccId > 0 ? transferAccId : s.purchaseaccid, "Cr", subtotal));
+        }
 
         return lines;
     }
@@ -503,8 +562,229 @@ public class StockVoucherService
         (int)Enums.VoucherSubType.StockSaleReturn => "Sale Return",
         (int)Enums.VoucherSubType.StockAdjustmentIn => "Stock Adjustment (In)",
         (int)Enums.VoucherSubType.StockAdjustmentOut => "Stock Adjustment (Out)",
+        (int)Enums.VoucherSubType.StockTransfer => "Stock Transfer",
         _ => "Stock Voucher"
     };
+
+    // ── Available Quantity ────────────────────────────────────────────────────
+
+    public async Task<decimal> CalculateAvailableQtyAsync(int branchId, int itemId, int locationId)
+    {
+        decimal openingQty = await _db.itemopeningstock.AsNoTracking()
+            .Where(x => x.branchid == branchId && x.itemid == itemId
+                && (locationId <= 0 ? x.locationid == null : x.locationid == locationId))
+            .SumAsync(x => (decimal?)x.qty) ?? 0;
+
+        var allDetails = await _db.stockvoucherdetail.AsNoTracking()
+            .Where(d => d.branchid == branchId && d.itemid == itemId
+                && (locationId <= 0 ? d.locationid == null : d.locationid == locationId))
+            .Join(_db.voucher.AsNoTracking()
+                .Where(v => v.BrID == branchId && v.VoucherType == (int)Enums.VoucherType.Stock),
+                d => d.voucherid, v => v.Id,
+                (d, v) => new { d.qty, v.VoucherSubType })
+            .ToListAsync();
+
+        decimal purchaseQty     = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockPurchase).Sum(r => r.qty);
+        decimal saleQty         = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockSale).Sum(r => r.qty);
+        decimal issueQty        = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockIssue).Sum(r => r.qty);
+        decimal purchaseRetQty  = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockPurchaseReturn).Sum(r => r.qty);
+        decimal saleRetQty      = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockSaleReturn).Sum(r => r.qty);
+        decimal adjIn           = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockAdjustmentIn).Sum(r => r.qty);
+        decimal adjOut          = allDetails.Where(r => r.VoucherSubType == (int)Enums.VoucherSubType.StockAdjustmentOut).Sum(r => r.qty);
+
+        // For transfer: items transferred IN to this location
+        decimal transferIn = await _db.stockvoucherdetail.AsNoTracking()
+            .Where(d => d.branchid == branchId && d.itemid == itemId
+                && (locationId <= 0 ? d.tolocationid == null : d.tolocationid == locationId))
+            .Join(_db.voucher.AsNoTracking()
+                .Where(v => v.BrID == branchId && v.VoucherSubType == (int)Enums.VoucherSubType.StockTransfer),
+                d => d.voucherid, v => v.Id,
+                (d, v) => d.qty)
+            .SumAsync(q => (decimal?)q) ?? 0;
+
+        // For transfer: items transferred OUT from this location
+        decimal transferOut = await _db.stockvoucherdetail.AsNoTracking()
+            .Where(d => d.branchid == branchId && d.itemid == itemId
+                && (locationId <= 0 ? d.fromlocationid == null : d.fromlocationid == locationId))
+            .Join(_db.voucher.AsNoTracking()
+                .Where(v => v.BrID == branchId && v.VoucherSubType == (int)Enums.VoucherSubType.StockTransfer),
+                d => d.voucherid, v => v.Id,
+                (d, v) => d.qty)
+            .SumAsync(q => (decimal?)q) ?? 0;
+
+        return openingQty + purchaseQty + saleRetQty + adjIn + transferIn
+               - saleQty - issueQty - purchaseRetQty - adjOut - transferOut;
+    }
+
+    // ── Stock Balance by Location ─────────────────────────────────────────────
+
+    public async Task<List<StockLocationBalanceDTO>> GetStockBalanceByLocationAsync(int branchId, int locationId)
+    {
+        var items = await _db.itemmaster.AsNoTracking()
+            .Where(x => x.branchid == branchId && x.isactive)
+            .ToListAsync();
+
+        var unitMap = await _db.unit.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .ToDictionaryAsync(x => x.id, x => x.name);
+
+        var result = new List<StockLocationBalanceDTO>();
+        foreach (var item in items)
+        {
+            decimal available = await CalculateAvailableQtyAsync(branchId, item.id, locationId);
+            if (available > 0)
+            {
+                result.Add(new StockLocationBalanceDTO
+                {
+                    ItemId = item.id,
+                    ItemCode = item.code,
+                    ItemName = item.name,
+                    UnitName = unitMap.TryGetValue(item.unitid, out var uName) ? uName : "",
+                    AvailableQty = available,
+                });
+            }
+        }
+        return result;
+    }
+
+    // ── Purchase Bills (for Purchase Return linking) ──────────────────────────
+
+    public async Task<List<StockBillSummaryDTO>> GetPurchaseBillsAsync(int branchId)
+    {
+        var vouchers = await _db.voucher.AsNoTracking()
+            .Where(v => v.BrID == branchId
+                && v.VoucherType == (int)Enums.VoucherType.Stock
+                && v.VoucherSubType == (int)Enums.VoucherSubType.StockPurchase)
+            .OrderByDescending(v => v.VoucherDate)
+            .ToListAsync();
+
+        var result = new List<StockBillSummaryDTO>();
+        foreach (var v in vouchers)
+        {
+            var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
+                .Where(x => x.VoucherID == v.Id && x.BrId == branchId)
+                .ToListAsync();
+            var settings = await _db.stockaccountsettings.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.branchid == branchId);
+            int partyAccId2 = settings != null
+                ? (glEntries.FirstOrDefault(e => e.VoucherEntryType == "Cr" && e.AccountId != settings.purchaseaccid)?.AccountId ?? 0)
+                : 0;
+            string partyName = partyAccId2 > 0
+                ? (await _db.accountmaster.AsNoTracking()
+                    .Where(x => x.ID == partyAccId2 && x.BranchId == branchId)
+                    .Select(x => x.AccountName).FirstOrDefaultAsync() ?? "")
+                : "";
+            decimal total = await _db.stockvoucherdetail.AsNoTracking()
+                .Where(x => x.voucherid == v.Id && x.branchid == branchId)
+                .SumAsync(x => (decimal?)x.netamount) ?? 0;
+
+            result.Add(new StockBillSummaryDTO
+            {
+                VoucherId = v.Id,
+                VoucherNo = v.VoucherNo,
+                VoucherDate = v.VoucherDate,
+                PartyName = partyName,
+                Total = total,
+            });
+        }
+        return result;
+    }
+
+    public async Task<List<StockBillDetailDTO>> GetPurchaseBillDetailsAsync(int voucherId, int branchId)
+        => await GetBillDetailsAsync(voucherId, branchId, (int)Enums.VoucherSubType.StockPurchaseReturn);
+
+    // ── Sale Bills (for Sale Return linking) ──────────────────────────────────
+
+    public async Task<List<StockBillSummaryDTO>> GetSaleBillsAsync(int branchId)
+    {
+        var vouchers = await _db.voucher.AsNoTracking()
+            .Where(v => v.BrID == branchId
+                && v.VoucherType == (int)Enums.VoucherType.Stock
+                && v.VoucherSubType == (int)Enums.VoucherSubType.StockSale)
+            .OrderByDescending(v => v.VoucherDate)
+            .ToListAsync();
+
+        var result = new List<StockBillSummaryDTO>();
+        var settings = await _db.stockaccountsettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.branchid == branchId);
+        foreach (var v in vouchers)
+        {
+            var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
+                .Where(x => x.VoucherID == v.Id && x.BrId == branchId)
+                .ToListAsync();
+            int partyAccId3 = settings != null
+                ? (glEntries.FirstOrDefault(e => e.VoucherEntryType == "Dr" && e.AccountId != settings.salesaccid)?.AccountId ?? 0)
+                : 0;
+            string partyName3 = partyAccId3 > 0
+                ? (await _db.accountmaster.AsNoTracking()
+                    .Where(x => x.ID == partyAccId3 && x.BranchId == branchId)
+                    .Select(x => x.AccountName).FirstOrDefaultAsync() ?? "")
+                : "";
+            decimal total3 = await _db.stockvoucherdetail.AsNoTracking()
+                .Where(x => x.voucherid == v.Id && x.branchid == branchId)
+                .SumAsync(x => (decimal?)x.netamount) ?? 0;
+
+            result.Add(new StockBillSummaryDTO
+            {
+                VoucherId = v.Id,
+                VoucherNo = v.VoucherNo,
+                VoucherDate = v.VoucherDate,
+                PartyName = partyName3,
+                Total = total3,
+            });
+        }
+        return result;
+    }
+
+    public async Task<List<StockBillDetailDTO>> GetSaleBillDetailsAsync(int voucherId, int branchId)
+        => await GetBillDetailsAsync(voucherId, branchId, (int)Enums.VoucherSubType.StockSaleReturn);
+
+    private async Task<List<StockBillDetailDTO>> GetBillDetailsAsync(int voucherId, int branchId, int returnSubType)
+    {
+        var details = await _db.stockvoucherdetail.AsNoTracking()
+            .Where(x => x.voucherid == voucherId && x.branchid == branchId)
+            .ToListAsync();
+
+        var itemIds = details.Select(d => d.itemid).Distinct().ToList();
+        var items = await _db.itemmaster.AsNoTracking()
+            .Where(x => itemIds.Contains(x.id) && x.branchid == branchId)
+            .Select(x => new { x.id, x.name }).ToListAsync();
+
+        var locIds = details.Where(d => d.locationid.HasValue).Select(d => d.locationid!.Value).Distinct().ToList();
+        var locs = await _db.inventorylocation.AsNoTracking()
+            .Where(x => locIds.Contains(x.id) && x.branchid == branchId)
+            .Select(x => new { x.id, x.name }).ToListAsync();
+
+        // Find already-returned quantities per item
+        var returnedDetails = await _db.stockvoucherdetail.AsNoTracking()
+            .Where(d => d.branchid == branchId && itemIds.Contains(d.itemid))
+            .Join(_db.voucher.AsNoTracking()
+                .Where(v => v.BrID == branchId && v.VoucherSubType == returnSubType),
+                d => d.voucherid, v => v.Id,
+                (d, v) => new { d.itemid, d.qty })
+            .ToListAsync();
+
+        return details.Select(d =>
+        {
+            var itm = items.FirstOrDefault(i => i.id == d.itemid);
+            var loc = locs.FirstOrDefault(l => l.id == d.locationid);
+            decimal alreadyRet = returnedDetails.Where(r => r.itemid == d.itemid).Sum(r => r.qty);
+            decimal taxPct = d.amount > 0 ? Math.Round(d.taxamount / d.amount * 100, 2) : 0;
+            return new StockBillDetailDTO
+            {
+                ItemId = d.itemid,
+                ItemName = itm?.name ?? $"Item #{d.itemid}",
+                LocationId = d.locationid,
+                LocationName = loc?.name ?? "",
+                OriginalQty = d.qty,
+                AlreadyReturnedQty = alreadyRet,
+                ReturnableQty = Math.Max(0, d.qty - alreadyRet),
+                Rate = d.rate,
+                TaxTypeId = d.taxtypeid,
+                TaxPercent = taxPct,
+            };
+        }).ToList();
+    }
 
     private async Task<string?> GetAccName(int accId, int branchId)
     {

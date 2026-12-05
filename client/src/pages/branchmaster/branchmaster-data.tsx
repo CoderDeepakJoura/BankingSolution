@@ -267,10 +267,10 @@ const addBranch = async (societyId: number, branchId: number) => {
       <label for="addressType" class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
         <div class="w-2 h-2 bg-gradient-to-r from-pink-500 to-rose-500 rounded-full"></div>
         Address Type
-        <span class="text-emerald-600 text-xs font-medium">(Optional)</span>
+        <span class="text-red-500 text-xs">*</span>
       </label>
-      <select 
-        id="addressType" 
+      <select
+        id="addressType"
         class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-pink-500 focus:ring-2 focus:ring-pink-100 outline-none transition-all duration-300 text-slate-700 bg-gradient-to-r from-white to-slate-50"
       >
         <option value="">Select Address Type</option>
@@ -646,6 +646,8 @@ const addBranch = async (societyId: number, branchId: number) => {
         firstEmptyElement = phoneNo1Input;
       } else if (!phoneType1) {
         firstEmptyElement = phoneType1Input;
+      } else if (!addressType) {
+        firstEmptyElement = addressTypeInput;
       }
 
       if (firstEmptyElement) {
@@ -708,13 +710,20 @@ const addBranch = async (societyId: number, branchId: number) => {
         stateId: parseInt(formValues.stateId),
       };
 
-      await BranchApiService.add_new_branch(branchDto);
       Swal.fire({
+        title: "Saving...",
+        text: "Creating branch and seeding product masters, please wait.",
+        allowOutsideClick: false,
+        didOpen: () => { Swal.showLoading(); },
+      });
+
+      await BranchApiService.add_new_branch(branchDto);
+
+      await Swal.fire({
         title: "Success!",
         text: "New branch has been added.",
         icon: "success",
-        timer: 1500,
-        showConfirmButton: false,
+        confirmButtonText: "OK",
       });
     } catch (err: any) {
       Swal.fire("Error!", err.message || "Failed to add branch.", "error");
@@ -925,10 +934,10 @@ const modifyBranch = async (branch: Branch, societyId: number, branchId: number)
       <label for="addressType" class="block text-sm font-semibold text-slate-700 mb-2 flex items-center gap-2">
         <div class="w-2 h-2 bg-gradient-to-r from-pink-500 to-rose-500 rounded-full"></div>
         Address Type
-        <span class="text-emerald-600 text-xs font-medium">(Optional)</span>
+        <span class="text-red-500 text-xs">*</span>
       </label>
-      <select 
-        id="addressType" 
+      <select
+        id="addressType"
         class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-pink-500 focus:ring-2 focus:ring-pink-100 outline-none transition-all duration-300 text-slate-700 bg-gradient-to-r from-white to-slate-50"
       >
         <option value="">Select Address Type</option>
@@ -1302,6 +1311,8 @@ const modifyBranch = async (branch: Branch, societyId: number, branchId: number)
         firstEmptyElement = phoneNo1Input;
       } else if (!phoneType1) {
         firstEmptyElement = phoneType1Input;
+      } else if (!addressType) {
+        firstEmptyElement = addressTypeInput;
       }
 
       if (firstEmptyElement) {

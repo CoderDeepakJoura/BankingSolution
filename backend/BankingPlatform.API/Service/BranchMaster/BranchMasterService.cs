@@ -10,6 +10,10 @@ using BankingPlatform.Infrastructure.Models.ProductMasters.FD;
 using BankingPlatform.Infrastructure.Models.ProductMasters.Loan;
 using BankingPlatform.Infrastructure.Models.ProductMasters.RD;
 using BankingPlatform.Infrastructure.Models.ProductMasters.Saving;
+using BankingPlatform.Infrastructure.Models.InterestSlabs.Saving;
+using BankingPlatform.Infrastructure.Models.InterestSlabs.FD;
+using BankingPlatform.Infrastructure.Models.InterestSlabs.RD;
+using BankingPlatform.Infrastructure.Models.InterestSlabs.Loan;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -159,6 +163,10 @@ namespace BankingPlatform.API.Service
             return "Success";
         }
 
+        public async Task<bool> IsMainBranchAsync(int branchId) =>
+            await _context.branchmaster.AsNoTracking()
+                .AnyAsync(b => b.id == branchId && b.branchmaster_ismainbranch == 1);
+
         public async Task<string> DeleteBranchAsync(int branchId, int societyId)
         {
             var branch = await _context.branchmaster
@@ -167,6 +175,68 @@ namespace BankingPlatform.API.Service
             if (branch == null)
                 return "Branch not found.";
 
+            // Block deletion if branch has any operational data
+            if (await _context.member.AnyAsync(m => m.BranchId == branchId))
+                return "Cannot delete: branch has members.";
+            if (await _context.accountmaster.AnyAsync(a => a.BranchId == branchId))
+                return "Cannot delete: branch has accounts.";
+            if (await _context.voucher.AnyAsync(v => v.BrID == branchId))
+                return "Cannot delete: branch has vouchers.";
+
+            // ── Interest slab details (children first — they have FK refs to both slab and info) ──
+            await _context.fdinterestslabdetail     .Where(d => d.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.savinginterestslabdetail .Where(d => d.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.rdinterestslabdetail     .Where(d => d.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.loanslabdetail           .Where(d => d.BrId     == branchId).ExecuteDeleteAsync();
+
+            // ── Interest slabs / slab info ────────────────────────────────────────────────
+            await _context.fdinterestslabinfo       .Where(s => s.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.fdinterestslab           .Where(s => s.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.savinginterestslab       .Where(s => s.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.rdinterestslab           .Where(s => s.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.loanslab                 .Where(s => s.BrId     == branchId).ExecuteDeleteAsync();
+
+            // ── Product sub-rules (must precede main product rows) ────────────────────────
+            await _context.savingproductrules           .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.savingproductinterestrules   .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.savingproductpostingheads    .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.savingproductbranchwiserule  .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.fdproductrules               .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.fdproductinterestrules       .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.fdproductpostingheads        .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.fdproductbranchwiserule      .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+            await _context.rdproductdefinition          .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.rdproductinterestrules       .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.rdproductposting             .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.rdproductbranchwiserule      .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.loanproductdefinition        .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.loanproductadvancement       .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.loanproductmarginmoneyrule   .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.loanproductposting           .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.loanproductrecovery          .Where(r => r.BrId      == branchId).ExecuteDeleteAsync();
+            await _context.loanproductbranchwiserule    .Where(r => r.BranchId  == branchId).ExecuteDeleteAsync();
+
+            // ── Main product tables ───────────────────────────────────────────────────────
+            await _context.savingproduct    .Where(p => p.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.fdproduct        .Where(p => p.BranchId == branchId).ExecuteDeleteAsync();
+            await _context.rdproduct        .Where(p => p.BrId     == branchId).ExecuteDeleteAsync();
+            await _context.loanproduct      .Where(p => p.BrId     == branchId).ExecuteDeleteAsync();
+
+            // ── Settings ──────────────────────────────────────────────────────────────────
+            await _context.generalsettings      .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.accountsettings      .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.vouchersettings      .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.superusersettings    .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.tdssettings          .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.printingsettings     .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.voucherprintsettings .Where(s => s.BranchId  == branchId).ExecuteDeleteAsync();
+
+            // ── Account heads, session, users ─────────────────────────────────────────────
+            await _context.accounthead      .Where(h => h.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.branchsession    .Where(s => s.branchid  == branchId).ExecuteDeleteAsync();
+            await _context.user             .Where(u => u.branchid  == branchId).ExecuteDeleteAsync();
+
+            // ── Branch itself ─────────────────────────────────────────────────────────────
             _context.branchmaster.Remove(branch);
             await _context.SaveChangesAsync();
 
@@ -295,9 +365,11 @@ namespace BankingPlatform.API.Service
                 idMap[oldId] = newP.Id;
             }
 
+            var oldIds = idMap.Keys.ToList();
+
             // Rules
             var rules = await _context.savingproductrules.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingsProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.SavingsProductId)).ToListAsync();
             foreach (var r in rules)
                 await _context.savingproductrules.AddAsync(new SavingsProductRules
                 {
@@ -308,7 +380,7 @@ namespace BankingPlatform.API.Service
 
             // Interest rules
             var intRules = await _context.savingproductinterestrules.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingsProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.SavingsProductId)).ToListAsync();
             foreach (var r in intRules)
                 await _context.savingproductinterestrules.AddAsync(new SavingsProductInterestRules
                 {
@@ -325,7 +397,7 @@ namespace BankingPlatform.API.Service
 
             // Posting heads
             var postHeads = await _context.savingproductpostingheads.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingsProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.SavingsProductId)).ToListAsync();
             foreach (var r in postHeads)
                 await _context.savingproductpostingheads.AddAsync(new SavingsProductPostingHeads
                 {
@@ -337,7 +409,7 @@ namespace BankingPlatform.API.Service
 
             // Branch-wise rule
             var bwr = await _context.savingproductbranchwiserule.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.SavingProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.SavingProductId)).ToListAsync();
             foreach (var r in bwr)
                 await _context.savingproductbranchwiserule.AddAsync(new SavingProductBranchWiseRule
                 {
@@ -347,6 +419,41 @@ namespace BankingPlatform.API.Service
                     depwithdrawlimit = r.depwithdrawlimit,
                     DaysInAYear = r.DaysInAYear,
                 });
+
+            // Interest slabs
+            var savingSlabs = await _context.savinginterestslab.AsNoTracking()
+                .Where(s => s.BranchId == src && oldIds.Contains(s.SavingProductId)).ToListAsync();
+            var savingSlabIdMap = new Dictionary<int, int>();
+            foreach (var s in savingSlabs)
+            {
+                var oldSlabId = s.Id;
+                var newSlab = new SavingInterestSlab
+                {
+                    BranchId = dst,
+                    SlabName = s.SlabName,
+                    SavingProductId = idMap[s.SavingProductId],
+                    ApplicableDate = s.ApplicableDate,
+                };
+                await _context.savinginterestslab.AddAsync(newSlab);
+                await _context.SaveChangesAsync();
+                savingSlabIdMap[oldSlabId] = newSlab.Id;
+            }
+
+            if (savingSlabIdMap.Any())
+            {
+                var savingSlabOldIds = savingSlabIdMap.Keys.ToList();
+                var savingSlabDetails = await _context.savinginterestslabdetail.AsNoTracking()
+                    .Where(d => d.BranchId == src && savingSlabOldIds.Contains(d.savingintslabId)).ToListAsync();
+                foreach (var d in savingSlabDetails)
+                    await _context.savinginterestslabdetail.AddAsync(new SavingInterestSlabDetail
+                    {
+                        BranchId = dst,
+                        savingintslabId = savingSlabIdMap[d.savingintslabId],
+                        fromamount = d.fromamount,
+                        toamount = d.toamount,
+                        interestrate = d.interestrate,
+                    });
+            }
 
             await _context.SaveChangesAsync();
         }
@@ -377,9 +484,11 @@ namespace BankingPlatform.API.Service
                 idMap[oldId] = newP.Id;
             }
 
+            var oldIds = idMap.Keys.ToList();
+
             // Rules
             var rules = await _context.fdproductrules.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in rules)
                 await _context.fdproductrules.AddAsync(new FDProductRules
                 {
@@ -391,7 +500,7 @@ namespace BankingPlatform.API.Service
 
             // Interest rules
             var intRules = await _context.fdproductinterestrules.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in intRules)
                 await _context.fdproductinterestrules.AddAsync(new FDProductInterestRules
                 {
@@ -408,7 +517,7 @@ namespace BankingPlatform.API.Service
 
             // Posting heads
             var postHeads = await _context.fdproductpostingheads.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in postHeads)
                 await _context.fdproductpostingheads.AddAsync(new FDProductPostingHeads
                 {
@@ -420,7 +529,7 @@ namespace BankingPlatform.API.Service
 
             // Branch-wise rule
             var bwr = await _context.fdproductbranchwiserule.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.FDProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.FDProductId)).ToListAsync();
             foreach (var r in bwr)
                 await _context.fdproductbranchwiserule.AddAsync(new FDProductBranchWiseRule
                 {
@@ -432,6 +541,63 @@ namespace BankingPlatform.API.Service
                     ClosingChargesAccount = r.ClosingChargesAccount,
                     IntPayableAccount = r.IntPayableAccount,
                 });
+
+            // FD interest slabs (period/compounding definitions)
+            var fdSlabs = await _context.fdinterestslab.AsNoTracking()
+                .Where(s => s.BranchId == src && oldIds.Contains(s.FDProductId)).ToListAsync();
+            var fdSlabIdMap = new Dictionary<int, int>();
+            foreach (var s in fdSlabs)
+            {
+                var oldSlabId = s.Id;
+                var newSlab = new FDInterestSlab
+                {
+                    BranchId = dst,
+                    SlabName = s.SlabName,
+                    FDProductId = idMap[s.FDProductId],
+                    FromDays = s.FromDays,
+                    ToDays = s.ToDays,
+                    CompoundingInterval = s.CompoundingInterval,
+                };
+                await _context.fdinterestslab.AddAsync(newSlab);
+                await _context.SaveChangesAsync();
+                fdSlabIdMap[oldSlabId] = newSlab.Id;
+            }
+
+            // FD interest slab info (groups details by applicable date)
+            var fdSlabInfos = await _context.fdinterestslabinfo.AsNoTracking()
+                .Where(s => s.BranchId == src && oldIds.Contains(s.FDProductId)).ToListAsync();
+            var fdSlabInfoIdMap = new Dictionary<int, int>();
+            foreach (var s in fdSlabInfos)
+            {
+                var oldInfoId = s.Id;
+                var newInfo = new FDInterestSlabInfo
+                {
+                    BranchId = dst,
+                    FDProductId = idMap[s.FDProductId],
+                    ApplicableDate = s.ApplicableDate,
+                };
+                await _context.fdinterestslabinfo.AddAsync(newInfo);
+                await _context.SaveChangesAsync();
+                fdSlabInfoIdMap[oldInfoId] = newInfo.Id;
+            }
+
+            // FD interest slab details (rate rows — link info + slab)
+            if (fdSlabInfoIdMap.Any())
+            {
+                var fdSlabInfoOldIds = fdSlabInfoIdMap.Keys.ToList();
+                var fdSlabDetails = await _context.fdinterestslabdetail.AsNoTracking()
+                    .Where(d => d.BranchId == src && fdSlabInfoOldIds.Contains(d.FDIntSlabInfoId)).ToListAsync();
+                foreach (var d in fdSlabDetails)
+                    await _context.fdinterestslabdetail.AddAsync(new FDInterestSlabDetail
+                    {
+                        BranchId = dst,
+                        FDIntSlabInfoId = fdSlabInfoIdMap[d.FDIntSlabInfoId],
+                        FDIntSlabId = fdSlabIdMap.TryGetValue(d.FDIntSlabId, out var newFdSlabId) ? newFdSlabId : d.FDIntSlabId,
+                        AgeFrom = d.AgeFrom,
+                        AgeTo = d.AgeTo,
+                        InterestRate = d.InterestRate,
+                    });
+            }
 
             await _context.SaveChangesAsync();
         }
@@ -461,9 +627,11 @@ namespace BankingPlatform.API.Service
                 idMap[oldId] = newP.Id;
             }
 
+            var oldIds = idMap.Keys.ToList();
+
             // Definition
             var defs = await _context.rdproductdefinition.AsNoTracking()
-                .Where(r => r.BrId == src && r.RDProductId.HasValue && idMap.ContainsKey(r.RDProductId.Value)).ToListAsync();
+                .Where(r => r.BrId == src && r.RDProductId.HasValue && oldIds.Contains(r.RDProductId.Value)).ToListAsync();
             foreach (var r in defs)
                 await _context.rdproductdefinition.AddAsync(new RDProductDefinition
                 {
@@ -475,7 +643,7 @@ namespace BankingPlatform.API.Service
 
             // Interest rules
             var intRules = await _context.rdproductinterestrules.AsNoTracking()
-                .Where(r => r.BrId == src && r.ProductId.HasValue && idMap.ContainsKey(r.ProductId.Value)).ToListAsync();
+                .Where(r => r.BrId == src && r.ProductId.HasValue && oldIds.Contains(r.ProductId.Value)).ToListAsync();
             foreach (var r in intRules)
                 await _context.rdproductinterestrules.AddAsync(new RDProductInterestRules
                 {
@@ -489,7 +657,7 @@ namespace BankingPlatform.API.Service
 
             // Posting heads
             var postHeads = await _context.rdproductposting.AsNoTracking()
-                .Where(r => r.BrId == src && r.RDProductId.HasValue && idMap.ContainsKey(r.RDProductId.Value)).ToListAsync();
+                .Where(r => r.BrId == src && r.RDProductId.HasValue && oldIds.Contains(r.RDProductId.Value)).ToListAsync();
             foreach (var r in postHeads)
                 await _context.rdproductposting.AddAsync(new RDProductPosting
                 {
@@ -500,7 +668,7 @@ namespace BankingPlatform.API.Service
 
             // Branch-wise rule
             var bwr = await _context.rdproductbranchwiserule.AsNoTracking()
-                .Where(r => r.BrId == src && idMap.ContainsKey(r.RDProductId)).ToListAsync();
+                .Where(r => r.BrId == src && oldIds.Contains(r.RDProductId)).ToListAsync();
             foreach (var r in bwr)
                 await _context.rdproductbranchwiserule.AddAsync(new RDProductBranchWiseRule
                 {
@@ -511,6 +679,45 @@ namespace BankingPlatform.API.Service
                     KistAfterMaturity = r.KistAfterMaturity, PaymentDateType = r.PaymentDateType,
                     NoOfDayOrMonth = r.NoOfDayOrMonth,
                 });
+
+            // RD interest slabs
+            var rdSlabs = await _context.rdinterestslab.AsNoTracking()
+                .Where(s => s.BranchId == src && oldIds.Contains(s.RDProductId)).ToListAsync();
+            var rdSlabIdMap = new Dictionary<int, int>();
+            foreach (var s in rdSlabs)
+            {
+                var oldSlabId = s.Id;
+                var newSlab = new RDInterestSlab
+                {
+                    BranchId = dst,
+                    SlabName = s.SlabName,
+                    RDProductId = idMap[s.RDProductId],
+                    ApplicableDate = s.ApplicableDate,
+                };
+                await _context.rdinterestslab.AddAsync(newSlab);
+                await _context.SaveChangesAsync();
+                rdSlabIdMap[oldSlabId] = newSlab.Id;
+            }
+
+            if (rdSlabIdMap.Any())
+            {
+                var rdSlabOldIds = rdSlabIdMap.Keys.ToList();
+                var rdSlabDetails = await _context.rdinterestslabdetail.AsNoTracking()
+                    .Where(d => d.BranchId == src && rdSlabOldIds.Contains(d.RDIntSlabId)).ToListAsync();
+                foreach (var d in rdSlabDetails)
+                    await _context.rdinterestslabdetail.AddAsync(new RDInterestSlabDetail
+                    {
+                        BranchId = dst,
+                        RDIntSlabId = rdSlabIdMap[d.RDIntSlabId],
+                        SlabNo = d.SlabNo,
+                        FromAmount = d.FromAmount,
+                        ToAmount = d.ToAmount,
+                        KistInterval = d.KistInterval,
+                        PeriodFrom = d.PeriodFrom,
+                        PeriodTo = d.PeriodTo,
+                        InterestRate = d.InterestRate,
+                    });
+            }
 
             await _context.SaveChangesAsync();
         }
@@ -538,9 +745,11 @@ namespace BankingPlatform.API.Service
                 idMap[oldId] = newP.Id;
             }
 
+            var oldIds = idMap.Keys.ToList();
+
             // Definition
             var defs = await _context.loanproductdefinition.AsNoTracking()
-                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BrId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in defs)
                 await _context.loanproductdefinition.AddAsync(new LoanProductDefinition
                 {
@@ -554,7 +763,7 @@ namespace BankingPlatform.API.Service
             // Advancement — need a sub-id map for MarginMoneyRule
             var advIdMap = new Dictionary<int, int>();
             var advs = await _context.loanproductadvancement.AsNoTracking()
-                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BrId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in advs)
             {
                 var oldAdvId = r.Id;
@@ -573,9 +782,11 @@ namespace BankingPlatform.API.Service
                 advIdMap[oldAdvId] = newAdv.Id;
             }
 
+            var advOldIds = advIdMap.Keys.ToList();
+
             // MarginMoneyRule — references AdvId
             var mmRules = await _context.loanproductmarginmoneyrule.AsNoTracking()
-                .Where(r => r.BrId == src && advIdMap.ContainsKey(r.AdvId)).ToListAsync();
+                .Where(r => r.BrId == src && advOldIds.Contains(r.AdvId)).ToListAsync();
             foreach (var r in mmRules)
                 await _context.loanproductmarginmoneyrule.AddAsync(new LoanProductMarginMoneyRule
                 {
@@ -586,7 +797,7 @@ namespace BankingPlatform.API.Service
 
             // Posting
             var posting = await _context.loanproductposting.AsNoTracking()
-                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BrId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in posting)
                 await _context.loanproductposting.AddAsync(new LoanProductPosting
                 {
@@ -601,7 +812,7 @@ namespace BankingPlatform.API.Service
 
             // Recovery
             var recovery = await _context.loanproductrecovery.AsNoTracking()
-                .Where(r => r.BrId == src && idMap.ContainsKey(r.ProductId)).ToListAsync();
+                .Where(r => r.BrId == src && oldIds.Contains(r.ProductId)).ToListAsync();
             foreach (var r in recovery)
                 await _context.loanproductrecovery.AddAsync(new LoanProductRecovery
                 {
@@ -615,7 +826,7 @@ namespace BankingPlatform.API.Service
 
             // Branch-wise rule
             var bwr = await _context.loanproductbranchwiserule.AsNoTracking()
-                .Where(r => r.BranchId == src && idMap.ContainsKey(r.LoanProductId)).ToListAsync();
+                .Where(r => r.BranchId == src && oldIds.Contains(r.LoanProductId)).ToListAsync();
             foreach (var r in bwr)
                 await _context.loanproductbranchwiserule.AddAsync(new LoanProductBranchWiseRule
                 {
@@ -628,6 +839,47 @@ namespace BankingPlatform.API.Service
                     IntwrtDepositPledge = r.IntwrtDepositPledge, OVRIntFromOpendate = r.OVRIntFromOpendate,
                     ActOnExpPosting = r.ActOnExpPosting,
                 });
+
+            // Loan slabs
+            var loanSlabs = await _context.loanslab.AsNoTracking()
+                .Where(s => s.BrId == src && oldIds.Contains(s.LoanProductId)).ToListAsync();
+            var loanSlabIdMap = new Dictionary<int, int>();
+            foreach (var s in loanSlabs)
+            {
+                var oldSlabId = s.Id;
+                var newSlab = new LoanSlab
+                {
+                    BrId = dst,
+                    Name = s.Name,
+                    NameSL = s.NameSL,
+                    Date = s.Date,
+                    LoanProductId = idMap[s.LoanProductId],
+                };
+                await _context.loanslab.AddAsync(newSlab);
+                await _context.SaveChangesAsync();
+                loanSlabIdMap[oldSlabId] = newSlab.Id;
+            }
+
+            if (loanSlabIdMap.Any())
+            {
+                var loanSlabOldIds = loanSlabIdMap.Keys.ToList();
+                var loanSlabDetails = await _context.loanslabdetail.AsNoTracking()
+                    .Where(d => d.BrId == src && loanSlabOldIds.Contains(d.SlabId)).ToListAsync();
+                foreach (var d in loanSlabDetails)
+                    await _context.loanslabdetail.AddAsync(new LoanSlabDetail
+                    {
+                        BrId = dst,
+                        SlabId = loanSlabIdMap[d.SlabId],
+                        FromAmount = d.FromAmount,
+                        ToAmount = d.ToAmount,
+                        PeriodFrom = d.PeriodFrom,
+                        PeriodTo = d.PeriodTo,
+                        PeriodFromInDays = d.PeriodFromInDays,
+                        PeriodToInDays = d.PeriodToInDays,
+                        StdIntRate = d.StdIntRate,
+                        PenalIntRate = d.PenalIntRate,
+                    });
+            }
 
             await _context.SaveChangesAsync();
         }
