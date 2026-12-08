@@ -494,11 +494,13 @@ CREATE UNIQUE INDEX IF NOT EXISTS "IX_accountmaster_id_branchid_accname_"
     ON public.accountmaster (id, branchid, accountname);
 
 CREATE TABLE IF NOT EXISTS accgstinfo (
-    id       INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
-    branchid INT            NOT NULL,
-    accid    INT            NOT NULL,
-    stateid  INT            NOT NULL,
-    gstinno  VARCHAR(20)    NOT NULL,
+    id           INT GENERATED ALWAYS AS IDENTITY (START WITH 1 INCREMENT BY 1),
+    branchid     INT            NOT NULL,
+    accid        INT            NOT NULL,
+    stateid      INT            NOT NULL,
+    gstinno      VARCHAR(20)    NOT NULL,
+    addressline1 VARCHAR(200),
+    addressline2 VARCHAR(200),
     CONSTRAINT accgstinfo_pkey PRIMARY KEY (id, branchid)
 );
 
@@ -2829,3 +2831,25 @@ DO $$ BEGIN
         ALTER TABLE loanproduct ADD CONSTRAINT uq_loanproduct_name_branch UNIQUE (productname, brid);
     END IF;
 END $$;
+
+-- accgstinfo: address fields for GST-registered accounts
+ALTER TABLE accgstinfo ADD COLUMN IF NOT EXISTS addressline1 VARCHAR(200) NULL;
+ALTER TABLE accgstinfo ADD COLUMN IF NOT EXISTS addressline2 VARCHAR(200) NULL;
+
+-- salebill: payment mode + net bill amount after adjustments
+ALTER TABLE salebill ADD COLUMN IF NOT EXISTS saletype      VARCHAR(20)   NOT NULL DEFAULT 'FullCash';
+ALTER TABLE salebill ADD COLUMN IF NOT EXISTS cashpaid      NUMERIC(18,2) NOT NULL DEFAULT 0;
+ALTER TABLE salebill ADD COLUMN IF NOT EXISTS adjamount     NUMERIC(18,2) NOT NULL DEFAULT 0;
+ALTER TABLE salebill ADD COLUMN IF NOT EXISTS netbillamount NUMERIC(18,2) NOT NULL DEFAULT 0;
+
+-- salebilladjustment: freight, loading, discount, round-off per bill
+CREATE TABLE IF NOT EXISTS salebilladjustment (
+    id       SERIAL PRIMARY KEY,
+    branchid INTEGER         NOT NULL,
+    billid   INTEGER         NOT NULL REFERENCES salebill(id) ON DELETE CASCADE,
+    adjtype  VARCHAR(30)     NOT NULL DEFAULT 'Freight',
+    accid    INTEGER         NOT NULL DEFAULT 0,
+    amount   NUMERIC(18,2)  NOT NULL DEFAULT 0,
+    isadd    BOOLEAN         NOT NULL DEFAULT TRUE
+);
+CREATE INDEX IF NOT EXISTS ix_salebilladjustment_billid ON salebilladjustment(billid);

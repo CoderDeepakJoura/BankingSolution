@@ -104,10 +104,15 @@ export interface StockBillDetail {
   rate: number; taxTypeId?: number; taxPercent: number;
 }
 
+export interface SaleBillAdjustmentResult {
+  adjType: string; accId: number; accName?: string; amount: number; isAdd: boolean;
+}
+
 export interface SaleBillSummary {
   id: number; billno: number; billdate: string; customertype: string;
   customerid?: number; customername?: string; locationid?: number;
   subtotal: number; taxamount: number; totalamount: number;
+  saletype: string; cashpaid: number; adjamount: number; netbillamount: number;
   isposted: boolean; voucherid?: number; narration?: string; createdat: string;
 }
 
@@ -116,8 +121,10 @@ export interface SaleBillResult {
   customerType: string; customerId?: number; customerName?: string;
   locationId?: number; locationName?: string;
   subtotal: number; taxAmount: number; totalAmount: number;
+  saleType: string; cashPaid: number; adjAmount: number; netBillAmount: number;
   isPosted: boolean; voucherId?: number; narration?: string; createdAt: string;
   items: SaleBillDetailResult[];
+  adjustments: SaleBillAdjustmentResult[];
 }
 
 export interface SaleBillDetailResult {

@@ -118,7 +118,7 @@ const TaxMaster: React.FC = () => {
   const handleAddDetail = () => {
     const detailErrors: string[] = [];
     if (!detail.taxTypeId || detail.taxTypeId === 0) detailErrors.push("Tax Type is required.");
-    if (detail.percentage <= 0) detailErrors.push("Percentage must be greater than 0.");
+    if (detail.percentage < 0) detailErrors.push("Percentage cannot be negative.");
     const duplicate = data.details.some((row, idx) => row.taxTypeId === detail.taxTypeId && idx !== editingIdx);
     if (detail.taxTypeId && duplicate) detailErrors.push("This Tax Type is already added in the detail.");
     if (detailErrors.length > 0) {

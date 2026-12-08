@@ -42,6 +42,8 @@ export interface GSTInfoDTO {
   stateId: number;
   gstInNo: string;
   stateName?: string;
+  addressLine1?: string;
+  addressLine2?: string;
 }
 
 export interface CommonAccMasterDTO {

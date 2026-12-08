@@ -291,7 +291,7 @@ namespace BankingPlatform.API.Service.InterestSlabs.RD
                 }
 
                 // Validate KistInterval is one of allowed values
-                var allowed = new[] { "Monthly", "Quarterly", "HalfYearly", "Yearly" };
+                var allowed = new[] { "Daily", "Monthly", "Quarterly", "HalfYearly", "Yearly" };
                 if (!allowed.Contains(d.KistInterval))
                     return $"Slab {slab}: KistInterval '{d.KistInterval}' is invalid. Allowed: {string.Join(", ", allowed)}.";
             }

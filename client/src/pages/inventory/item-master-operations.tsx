@@ -8,7 +8,7 @@ import { RootState } from "../../redux";
 import * as inventoryApi from "../../services/inventoryApi";
 import api from "../../services/api";
 
-interface TaxType { id: number; description: string; code?: string; }
+interface TaxType { id: number; name: string; alias: string; taxPercentage: number; }
 interface OpenStockRow { locationid: number; qty: string; value: string; }
 
 const EMPTY_FORM = {
@@ -43,7 +43,7 @@ const ItemMasterOperations: React.FC = () => {
       inventoryApi.getStockGroups(branchId),
       inventoryApi.getUnits(branchId),
       inventoryApi.getLocations(branchId),
-      api.makeRequest<any>(`/TaxType/list/${branchId}`, { method: 'GET' }),
+      api.makeRequest<any>(`/Tax/list/${branchId}`, { method: 'GET' }),
     ]);
     setItems(itemsRes.status === 'fulfilled' ? (itemsRes.value.data ?? []) : []);
     setGroups(groupsRes.status === 'fulfilled' ? (groupsRes.value.data ?? []) : []);
@@ -177,6 +177,11 @@ const ItemMasterOperations: React.FC = () => {
 
   const getGroupName = (id: number) => groups.find(g => g.id === id)?.name ?? "-";
   const getUnitName = (id: number) => units.find(u => u.id === id)?.name ?? "-";
+  const getTaxLabel = (id?: number) => {
+    if (!id) return "-";
+    const t = taxTypes.find(t => t.id === id);
+    return t ? `${t.taxPercentage}%` : "-";
+  };
 
   const filtered = items.filter(i =>
     i.name.toLowerCase().includes(search.toLowerCase()) ||
@@ -250,7 +255,7 @@ const ItemMasterOperations: React.FC = () => {
                       <label className="block text-sm font-semibold text-gray-700 mb-1">Tax Type (GST)</label>
                       <select value={form.taxtypeid} onChange={fld("taxtypeid")} className="w-full px-3 py-2 border-2 border-gray-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none cursor-pointer bg-white">
                         <option value={0}>-- None --</option>
-                        {taxTypes.map(t => <option key={t.id} value={t.id}>{t.code ? `${t.code} — ` : ""}{t.description}</option>)}
+                        {taxTypes.map(t => <option key={t.id} value={t.id}>{t.name} ({t.taxPercentage}%)</option>)}
                       </select>
                     </div>
                     <div>
@@ -389,6 +394,7 @@ const ItemMasterOperations: React.FC = () => {
                       <th className="px-4 py-3 text-left font-semibold text-gray-600 border border-gray-200">Unit</th>
                       <th className="px-4 py-3 text-right font-semibold text-gray-600 border border-gray-200">Purchase ₹</th>
                       <th className="px-4 py-3 text-right font-semibold text-gray-600 border border-gray-200">Sale ₹</th>
+                      <th className="px-4 py-3 text-center font-semibold text-gray-600 border border-gray-200">GST %</th>
                       <th className="px-4 py-3 text-right font-semibold text-gray-600 border border-gray-200">Op.Stock</th>
                       <th className="px-4 py-3 text-center font-semibold text-gray-600 border border-gray-200">Status</th>
                       <th className="px-4 py-3 text-center font-semibold text-gray-600 border border-gray-200">Actions</th>
@@ -404,6 +410,11 @@ const ItemMasterOperations: React.FC = () => {
                         <td className="px-4 py-3 text-gray-600 border border-gray-100">{getUnitName(item.unitid)}</td>
                         <td className="px-4 py-3 text-right font-mono text-gray-700 border border-gray-100">{item.purchaseprice.toFixed(2)}</td>
                         <td className="px-4 py-3 text-right font-mono text-gray-700 border border-gray-100">{item.saleprice.toFixed(2)}</td>
+                        <td className="px-4 py-3 text-center border border-gray-100">
+                          {item.taxtypeid
+                            ? <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-green-100 text-green-700">{getTaxLabel(item.taxtypeid)}</span>
+                            : <span className="text-gray-400 text-xs">—</span>}
+                        </td>
                         <td className="px-4 py-3 text-right font-mono text-gray-700 border border-gray-100">{item.openingstock.toFixed(3)}</td>
                         <td className="px-4 py-3 text-center border border-gray-100">
                           <span className={`px-2 py-1 rounded-full text-xs font-semibold ${item.isactive ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>

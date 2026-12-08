@@ -215,6 +215,8 @@ namespace BankingPlatform.API.Service.AccountMasters
                 {
                     gstDetail.StateId = dto.GSTInfoDTO.StateId;
                     gstDetail.GSTInNo = dto.GSTInfoDTO.GSTInNo;
+                    gstDetail.AddressLine1 = dto.GSTInfoDTO.AddressLine1;
+                    gstDetail.AddressLine2 = dto.GSTInfoDTO.AddressLine2;
                     _context.accgstinfo.Update(gstDetail);
                 }
             }
@@ -345,6 +347,8 @@ namespace BankingPlatform.API.Service.AccountMasters
             entity.AccId = dto.AccId;
             entity.StateId = dto.StateId;
             entity.GSTInNo = dto.GSTInNo!;
+            entity.AddressLine1 = dto.AddressLine1;
+            entity.AddressLine2 = dto.AddressLine2;
             return entity;
         }
 
@@ -356,7 +360,9 @@ namespace BankingPlatform.API.Service.AccountMasters
             AccId = entity.AccId,
             StateId = entity.StateId,
             GSTInNo = entity.GSTInNo,
-            StateName = entity.StateId > 0 ? _commonfunctions.GetStateFromId(entity.StateId) : ""
+            StateName = entity.StateId > 0 ? _commonfunctions.GetStateFromId(entity.StateId) : "",
+            AddressLine1 = entity.AddressLine1,
+            AddressLine2 = entity.AddressLine2
         };
 
         public async Task<(string? LastAccountNumber, string NextAccountNumber)> GetLastAccountNumberByHeadAsync(int branchId, int headId)

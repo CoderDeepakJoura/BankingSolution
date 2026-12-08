@@ -1582,6 +1582,16 @@ namespace BankingPlatform.API.Controllers
             return Ok(new { Success = true, data = accounts });
         }
 
+        [HttpGet("account-state/{branchId}/{accId}")]
+        public async Task<IActionResult> GetAccountState(int branchId, int accId)
+        {
+            var gstInfo = await _context.accgstinfo.AsNoTracking()
+                .Where(x => x.BranchId == branchId && x.AccId == accId)
+                .Select(x => new { x.StateId })
+                .FirstOrDefaultAsync();
+            return Ok(new { Success = true, stateId = gstInfo?.StateId ?? 0 });
+        }
+
         [HttpGet("member-name/{memberId}/{branchId}")]
         public async Task<IActionResult> GetMemberName([FromRoute] int memberId, int branchId)
         {

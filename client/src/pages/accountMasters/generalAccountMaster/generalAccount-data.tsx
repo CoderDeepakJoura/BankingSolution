@@ -59,6 +59,8 @@ const convertDTOToFormData = (dto: CommonAccMasterDTO) => {
     accOpeningDate: dto.accountMasterDTO?.accOpeningDate,
     gstInNo: dto.gstInfoDTO?.gstInNo,
     stateId: dto.gstInfoDTO?.stateId,
+    addressLine1: dto.gstInfoDTO?.addressLine1 || "",
+    addressLine2: dto.gstInfoDTO?.addressLine2 || "",
     openingBalance: dto.openingBalance || "",
     openingBalanceType: dto.openingBalanceType || "Cr",
   };
@@ -344,6 +346,43 @@ const addOrModifyAccountMaster = async (
                   <p class="text-xs text-slate-500 mt-1">Example: 29ABCDE1234F1Z5</p>
                 </div>
               </div>
+              <!-- Address Line 1 -->
+              <div class="swal2-input-group md:col-span-2">
+                <label for="addressLine1" class="block text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                  <div class="w-2 h-2 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full"></div>
+                  Address Line 1
+                  <span class="text-emerald-600 text-xs font-medium">Optional</span>
+                </label>
+                <div class="relative">
+                  <input
+                    id="addressLine1"
+                    type="text"
+                    class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all duration-300 text-slate-700 placeholder-slate-400 bg-gradient-to-r from-white to-slate-50"
+                    placeholder="Enter Address Line 1"
+                    value="${isEdit ? (formData?.addressLine1 || '') : ''}"
+                    maxLength="200"
+                  />
+                </div>
+              </div>
+
+              <!-- Address Line 2 -->
+              <div class="swal2-input-group md:col-span-2">
+                <label for="addressLine2" class="block text-sm font-semibold text-slate-700 mb-3 flex items-center gap-2">
+                  <div class="w-2 h-2 bg-gradient-to-r from-blue-500 to-cyan-500 rounded-full"></div>
+                  Address Line 2
+                  <span class="text-emerald-600 text-xs font-medium">Optional</span>
+                </label>
+                <div class="relative">
+                  <input
+                    id="addressLine2"
+                    type="text"
+                    class="w-full px-4 py-3 border-2 border-slate-200 rounded-lg focus:border-blue-500 focus:ring-2 focus:ring-blue-100 outline-none transition-all duration-300 text-slate-700 placeholder-slate-400 bg-gradient-to-r from-white to-slate-50"
+                    placeholder="Enter Address Line 2"
+                    value="${isEdit ? (formData?.addressLine2 || '') : ''}"
+                    maxLength="200"
+                  />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -517,6 +556,8 @@ const addOrModifyAccountMaster = async (
       const accountNameSL = (document.getElementById("accountNameSL") as HTMLInputElement).value.trim();
       const stateId = (document.getElementById("stateId") as HTMLSelectElement).value;
       const gstInNo = (document.getElementById("gstInNo") as HTMLInputElement).value.trim();
+      const addressLine1 = ((document.getElementById("addressLine1") as HTMLInputElement)?.value || "").trim();
+      const addressLine2 = ((document.getElementById("addressLine2") as HTMLInputElement)?.value || "").trim();
       const openingDateEl = document.getElementById("openingDate") as HTMLInputElement | null;
       const openingDate = openingDateEl ? openingDateEl.value.trim() : (existingOpeningDate || "");
       const obSection = document.getElementById("ob-section");
@@ -562,6 +603,8 @@ const addOrModifyAccountMaster = async (
         accountNameSL,
         stateId: stateId ? parseInt(stateId) : null,
         gstInNo,
+        addressLine1,
+        addressLine2,
         openingDate,
         openingBalance,
         openingBalanceType,
@@ -599,6 +642,8 @@ const addOrModifyAccountMaster = async (
             accId: formValues.id,
             stateId: formValues.stateId || 0,
             gstInNo: formValues.gstInNo,
+            addressLine1: formValues.addressLine1 || undefined,
+            addressLine2: formValues.addressLine2 || undefined,
           } : undefined,
           openingBalance: editShowOb ? (formValues.openingBalance || "") : undefined,
           openingBalanceType: editShowOb ? (formValues.openingBalanceType || "Cr") : undefined,
@@ -627,6 +672,8 @@ const addOrModifyAccountMaster = async (
             accId: 0,
             stateId: formValues.stateId || 0,
             gstInNo: formValues.gstInNo,
+            addressLine1: formValues.addressLine1 || undefined,
+            addressLine2: formValues.addressLine2 || undefined,
           } : undefined,
           openingBalance: formValues.obVisible ? (formValues.openingBalance || "") : undefined,
           openingBalanceType: formValues.obVisible ? (formValues.openingBalanceType || "Cr") : undefined,

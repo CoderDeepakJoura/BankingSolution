@@ -34,6 +34,37 @@ public class SaleBillController : ControllerBase
         _logger = logger;
     }
 
+    // ── Next Bill Number ──────────────────────────────────────────────────────
+
+    [HttpGet("next-bill-no/{branchId}")]
+    public async Task<IActionResult> GetNextBillNo(int branchId)
+    {
+        int max = await _db.salebill.AsNoTracking()
+            .Where(x => x.branchid == branchId)
+            .MaxAsync(x => (int?)x.billno) ?? 0;
+        return Ok(new { Success = true, NextBillNo = max + 1 });
+    }
+
+    // ── Account GST Info (for auto-filling party details) ─────────────────────
+
+    [HttpGet("account-gst-info/{branchId}/{accId}")]
+    public async Task<IActionResult> GetAccountGstInfo(int branchId, int accId)
+    {
+        var gst = await _db.accgstinfo.AsNoTracking()
+            .Where(x => x.BranchId == branchId && x.AccId == accId)
+            .Select(x => new { x.GSTInNo, x.AddressLine1, x.AddressLine2, x.StateId })
+            .FirstOrDefaultAsync();
+
+        return Ok(new
+        {
+            Success = true,
+            GstInNo = gst?.GSTInNo ?? "",
+            AddressLine1 = gst?.AddressLine1 ?? "",
+            AddressLine2 = gst?.AddressLine2 ?? "",
+            StateId = gst?.StateId ?? 0,
+        });
+    }
+
     // ── List Bills ────────────────────────────────────────────────────────────
 
     [HttpGet("list/{branchId}")]
@@ -84,6 +115,10 @@ public class SaleBillController : ControllerBase
                 .Select(x => x.name).FirstOrDefaultAsync()
             : null;
 
+        var adjustments = await _db.salebilladjustment.AsNoTracking()
+            .Where(x => x.billid == id && x.branchid == branchId)
+            .ToListAsync();
+
         var result = new SaleBillResultDTO
         {
             Id = bill.id, BranchId = bill.branchid, BillNo = bill.billno,
@@ -91,6 +126,8 @@ public class SaleBillController : ControllerBase
             CustomerId = bill.customerid, CustomerName = bill.customername,
             LocationId = bill.locationid, LocationName = locName,
             Subtotal = bill.subtotal, TaxAmount = bill.taxamount, TotalAmount = bill.totalamount,
+            SaleType = bill.saletype, CashPaid = bill.cashpaid,
+            AdjAmount = bill.adjamount, NetBillAmount = bill.netbillamount,
             IsPosted = bill.isposted, VoucherId = bill.voucherid, Narration = bill.narration,
             CreatedAt = bill.createdat,
             Items = details.Select(d =>
@@ -104,6 +141,10 @@ public class SaleBillController : ControllerBase
                     TaxTypeId = d.taxtypeid, TaxPercent = taxPct,
                     TaxAmount = d.taxamount, NetAmount = d.netamount,
                 };
+            }).ToList(),
+            Adjustments = adjustments.Select(a => new SaleBillAdjustmentDTO
+            {
+                AdjType = a.adjtype, AccId = a.accid, Amount = a.amount, IsAdd = a.isadd,
             }).ToList(),
         };
 
@@ -121,55 +162,85 @@ public class SaleBillController : ControllerBase
         using var tx = await _db.Database.BeginTransactionAsync();
         try
         {
-            // Auto-generate bill number
-            int maxBillNo = await _db.salebill.AsNoTracking()
-                .Where(x => x.branchid == dto.BranchId)
-                .MaxAsync(x => (int?)x.billno) ?? 0;
+            // Use provided bill no or auto-generate
+            int billNo;
+            if (int.TryParse(dto.SaleBillNo, out int provided) && provided > 0)
+                billNo = provided;
+            else
+            {
+                int maxBillNo = await _db.salebill.AsNoTracking()
+                    .Where(x => x.branchid == dto.BranchId)
+                    .MaxAsync(x => (int?)x.billno) ?? 0;
+                billNo = maxBillNo + 1;
+            }
 
             decimal subtotal = 0, totalTax = 0;
             foreach (var item in dto.Items)
             {
-                decimal amt = item.Qty * item.Rate;
-                decimal tax = Math.Round(amt * item.TaxPercent / 100, 2);
-                subtotal += amt;
-                totalTax += tax;
+                subtotal += item.Amount;
+                totalTax += item.TaxAmount;
             }
             decimal grandTotal = subtotal + totalTax;
 
+            // Compute adjustment total
+            decimal adjAmount = 0;
+            foreach (var adj in dto.Adjustments ?? new())
+                adjAmount += adj.IsAdd ? adj.Amount : -adj.Amount;
+
+            decimal netBillAmount = grandTotal + adjAmount;
+            decimal cashPaid = dto.SaleType == "FullCash" ? netBillAmount
+                             : dto.SaleType == "FullCredit" ? 0
+                             : dto.CashPaid;
+
             var bill = new SaleBill
             {
-                branchid = dto.BranchId,
-                billno = maxBillNo + 1,
-                billdate = DateTime.SpecifyKind(dto.BillDate, DateTimeKind.Unspecified),
+                branchid    = dto.BranchId,
+                billno      = billNo,
+                billdate    = DateTime.SpecifyKind(dto.BillDate, DateTimeKind.Unspecified),
                 customertype = dto.CustomerType,
-                customerid = dto.CustomerId,
+                customerid  = dto.CustomerId,
                 customername = dto.CustomerName?.Trim(),
-                locationid = dto.LocationId > 0 ? dto.LocationId : null,
-                subtotal = subtotal,
-                taxamount = totalTax,
+                locationid  = dto.LocationId > 0 ? dto.LocationId : null,
+                subtotal    = subtotal,
+                taxamount   = totalTax,
                 totalamount = grandTotal,
-                narration = dto.Narration?.Trim(),
-                createdat = DateTime.Now,
+                saletype    = dto.SaleType,
+                cashpaid    = cashPaid,
+                adjamount   = adjAmount,
+                netbillamount = netBillAmount,
+                narration   = dto.Narration?.Trim(),
+                createdat   = DateTime.Now,
             };
             await _db.salebill.AddAsync(bill);
             await _db.SaveChangesAsync();
 
             foreach (var item in dto.Items)
             {
-                decimal amt = item.Qty * item.Rate;
-                decimal tax = Math.Round(amt * item.TaxPercent / 100, 2);
                 await _db.salebilldetail.AddAsync(new SaleBillDetail
                 {
-                    branchid = dto.BranchId,
-                    billid = bill.id,
-                    itemid = item.ItemId,
+                    branchid   = dto.BranchId,
+                    billid     = bill.id,
+                    itemid     = item.ItemId,
                     locationid = item.LocationId > 0 ? item.LocationId : dto.LocationId,
-                    qty = item.Qty,
-                    rate = item.Rate,
-                    amount = amt,
-                    taxtypeid = item.TaxTypeId > 0 ? item.TaxTypeId : null,
-                    taxamount = tax,
-                    netamount = amt + tax,
+                    qty        = item.Qty,
+                    rate       = item.Rate,
+                    amount     = item.Amount,
+                    taxtypeid  = item.TaxTypeId > 0 ? item.TaxTypeId : null,
+                    taxamount  = item.TaxAmount,
+                    netamount  = item.NetAmount,
+                });
+            }
+
+            foreach (var adj in dto.Adjustments ?? new())
+            {
+                await _db.salebilladjustment.AddAsync(new SaleBillAdjustment
+                {
+                    branchid = dto.BranchId,
+                    billid   = bill.id,
+                    adjtype  = adj.AdjType,
+                    accid    = adj.AccId,
+                    amount   = adj.Amount,
+                    isadd    = adj.IsAdd,
                 });
             }
             await _db.SaveChangesAsync();
@@ -209,6 +280,8 @@ public class SaleBillController : ControllerBase
 
         var details = _db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId);
         _db.salebilldetail.RemoveRange(details);
+        var adjs = _db.salebilladjustment.Where(x => x.billid == id && x.branchid == branchId);
+        _db.salebilladjustment.RemoveRange(adjs);
         _db.salebill.Remove(bill);
         await _db.SaveChangesAsync();
         return Ok(new ResponseDto { Success = true, Message = "Bill deleted successfully." });
@@ -257,6 +330,8 @@ public class SaleBillController : ControllerBase
     {
         var bill = await _db.salebill.FirstOrDefaultAsync(x => x.id == billId && x.branchid == branchId);
         if (bill == null || bill.isposted) return null;
+        // Use net bill amount (after freight/discount adjustments) for the Dr entry
+        grandTotal = bill.netbillamount > 0 ? bill.netbillamount : grandTotal;
 
         var details = await _db.salebilldetail.AsNoTracking()
             .Where(x => x.billid == billId && x.branchid == branchId)
@@ -323,11 +398,19 @@ public class SaleBillController : ControllerBase
             await _db.vouchercreditdebitdetails.AddAsync(drLine);
         }
 
-        long salesHead = await _cf.GetAccountHeadCodeFromAccId(settings.salesaccid, branchId);
-        var crLine = _memberService.voucherCreditDebitDetails(
-            salesHead, settings.salesaccid, branchId, Enums.VoucherStatus.Cr.ToString(),
-            narration, subtotal, voucherStatus, valueDate, "Cr", voucher.Id, 2);
-        await _db.vouchercreditdebitdetails.AddAsync(crLine);
+        // Cr: group-wise sales accounts (falls back to settings.salesaccid when group has no salesaccid)
+        var itemNetLines = details.Select(d => (d.itemid, d.netamount));
+        var glLines = await _svc.GetGroupWiseGLLinesAsync(branchId, (int)Enums.VoucherSubType.StockSale, settings, partyAccId, itemNetLines);
+        int glSeq = 2;
+        foreach (var (accId, entryType, amount) in glLines.Where(l => l.EntryType == "Cr"))
+        {
+            if (accId <= 0 || amount == 0) continue;
+            long crHead = await _cf.GetAccountHeadCodeFromAccId(accId, branchId);
+            var crLine = _memberService.voucherCreditDebitDetails(
+                crHead, accId, branchId, Enums.VoucherStatus.Cr.ToString(),
+                narration, amount, voucherStatus, valueDate, "Cr", voucher.Id, glSeq++);
+            await _db.vouchercreditdebitdetails.AddAsync(crLine);
+        }
 
         // Mark bill as posted
         bill.isposted = true;

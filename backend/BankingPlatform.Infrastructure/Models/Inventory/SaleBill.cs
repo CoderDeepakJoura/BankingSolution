@@ -29,8 +29,22 @@ public class SaleBill
     [Column(TypeName = "numeric(18,2)")]
     public decimal totalamount { get; set; }
 
+    // 'FullCash' | 'FullCredit' | 'Split'
+    public string saletype { get; set; } = "FullCash";
+
+    [Column(TypeName = "numeric(18,2)")]
+    public decimal cashpaid { get; set; } = 0;
+
+    // Net adjustment from freight / discount / round-off (can be negative)
+    [Column(TypeName = "numeric(18,2)")]
+    public decimal adjamount { get; set; } = 0;
+
+    // Final bill amount = totalamount + adjamount
+    [Column(TypeName = "numeric(18,2)")]
+    public decimal netbillamount { get; set; } = 0;
+
     public bool isposted { get; set; } = false;
-    public int? voucherid { get; set; }  // set when posted
+    public int? voucherid { get; set; }
     public string? narration { get; set; }
     public DateTime createdat { get; set; } = DateTime.Now;
 }

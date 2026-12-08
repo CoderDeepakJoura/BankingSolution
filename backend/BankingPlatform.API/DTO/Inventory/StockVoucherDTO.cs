@@ -136,7 +136,17 @@ public class SaleBillSaveDTO
     public string? CustomerName { get; set; }
     public int? LocationId { get; set; }
     public string? Narration { get; set; }
+    public string? BillingAddress { get; set; }
+    public string? ShippingAddress { get; set; }
+    public string? Gstin { get; set; }
+    public string? SaleBillNo { get; set; }
+
+    // FullCash | FullCredit | Split
+    public string SaleType { get; set; } = "FullCash";
+    public decimal CashPaid { get; set; } = 0;
+
     public List<SaleBillItemDTO> Items { get; set; } = new();
+    public List<SaleBillAdjustmentDTO> Adjustments { get; set; } = new();
 }
 
 public class SaleBillItemDTO
@@ -145,8 +155,21 @@ public class SaleBillItemDTO
     public int? LocationId { get; set; }
     public decimal Qty { get; set; }
     public decimal Rate { get; set; }
+    public decimal Amount { get; set; }
     public int? TaxTypeId { get; set; }
     public decimal TaxPercent { get; set; }
+    public decimal TaxAmount { get; set; }
+    public decimal NetAmount { get; set; }
+}
+
+public class SaleBillAdjustmentDTO
+{
+    // 'Freight' | 'Loading' | 'RoundOff' | 'Discount'
+    public string AdjType { get; set; } = "Freight";
+    public int AccId { get; set; }
+    public string? AccName { get; set; }
+    public decimal Amount { get; set; }
+    public bool IsAdd { get; set; } = true;
 }
 
 public class SaleBillResultDTO
@@ -163,11 +186,16 @@ public class SaleBillResultDTO
     public decimal Subtotal { get; set; }
     public decimal TaxAmount { get; set; }
     public decimal TotalAmount { get; set; }
+    public string SaleType { get; set; } = "FullCash";
+    public decimal CashPaid { get; set; }
+    public decimal AdjAmount { get; set; }
+    public decimal NetBillAmount { get; set; }
     public bool IsPosted { get; set; }
     public int? VoucherId { get; set; }
     public string? Narration { get; set; }
     public DateTime CreatedAt { get; set; }
     public List<SaleBillDetailResultDTO> Items { get; set; } = new();
+    public List<SaleBillAdjustmentDTO> Adjustments { get; set; } = new();
 }
 
 public class SaleBillDetailResultDTO

@@ -473,8 +473,17 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           label: "Transactions",
           path: "",
           subItems: [
+            { label: "Sale Bill",              path: "/sale-bill" },
             { label: "Stock Voucher",          path: "/stock-voucher" },
             { label: "Stock Account Settings", path: "/stock-account-settings" },
+          ],
+        },
+        {
+          label: "Bill Posting",
+          path: "",
+          subItems: [
+            { label: "Bill Posting",  path: "/bill-posting"       },
+            { label: "Reprint Bill",  path: "/reprint-bill"       },
           ],
         },
       ],

@@ -83,6 +83,8 @@ const GeneralAccountMaster = () => {
     accountNameSL: "",
     stateId: 0,
     gstiNo: "",
+    addressLine1: "",
+    addressLine2: "",
     accounthead: "",
     accountNumber: "",
     openingDate: sessionDate,
@@ -243,6 +245,8 @@ const GeneralAccountMaster = () => {
           accId: 0, // Will be set by backend after account creation
           stateId: selectedState != null ? Number(selectedState?.stateId) : 0,
           gstInNo: accMasterData.gstiNo,
+          addressLine1: accMasterData.addressLine1 || undefined,
+          addressLine2: accMasterData.addressLine2 || undefined,
         };
       }
 
@@ -312,6 +316,8 @@ const GeneralAccountMaster = () => {
       accountName: "",
       accountNameSL: "",
       gstiNo: "",
+      addressLine1: "",
+      addressLine2: "",
       stateId: 0,
       accounthead: "",
       accountNumber: "",
@@ -567,6 +573,38 @@ const GeneralAccountMaster = () => {
               />
             </FormField>
           </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4 mt-4">
+            <FormField
+              name="addressLine1"
+              label="Address Line 1"
+              errors={errorsByField.addressLine1 || []}
+            >
+              <input
+                type="text"
+                value={accMasterData.addressLine1}
+                onChange={(e) => handleInputChange("addressLine1", e.target.value)}
+                className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-lg focus:border-blue-500 outline-none"
+                placeholder="Enter Address Line 1"
+                maxLength={200}
+              />
+            </FormField>
+
+            <FormField
+              name="addressLine2"
+              label="Address Line 2"
+              errors={errorsByField.addressLine2 || []}
+            >
+              <input
+                type="text"
+                value={accMasterData.addressLine2}
+                onChange={(e) => handleInputChange("addressLine2", e.target.value)}
+                className="w-full px-3 py-2.5 border-2 border-gray-200 rounded-lg focus:border-blue-500 outline-none"
+                placeholder="Enter Address Line 2"
+                maxLength={200}
+              />
+            </FormField>
         </div>
       </div>
     </div>

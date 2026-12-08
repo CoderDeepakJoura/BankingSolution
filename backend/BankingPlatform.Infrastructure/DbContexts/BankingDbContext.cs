@@ -208,6 +208,7 @@ public partial class BankingDbContext : DbContext
     public virtual DbSet<ItemOpeningStock> itemopeningstock { get; set; }
     public virtual DbSet<SaleBill> salebill { get; set; }
     public virtual DbSet<SaleBillDetail> salebilldetail { get; set; }
+    public virtual DbSet<SaleBillAdjustment> salebilladjustment { get; set; }
 
     // ── Audit logging ────────────────────────────────────────────────────────────
 

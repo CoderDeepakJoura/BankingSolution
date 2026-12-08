@@ -18,5 +18,7 @@ namespace BankingPlatform.Infrastructure.Models.AccMasters
         public int AccId { get; set; }
         public int StateId { get; set; }
         public string GSTInNo { get; set; } = ""!;
+        public string? AddressLine1 { get; set; }
+        public string? AddressLine2 { get; set; }
     }
 }

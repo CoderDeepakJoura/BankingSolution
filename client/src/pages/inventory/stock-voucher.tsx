@@ -165,7 +165,7 @@ const StockVoucher: React.FC = () => {
       const [accRes, itemsRes, taxRes, locRes, grpRes, suRes, stRes] = await Promise.allSettled([
         commonservice.accounts_by_type(branchId, 3),
         inventoryApi.getItems(branchId),
-        api.makeRequest<any>(`/TaxType/list/${branchId}`, { method: "GET" }),
+        api.makeRequest<any>(`/Tax/list/${branchId}`, { method: "GET" }),
         inventoryApi.getLocations(branchId),
         inventoryApi.getStockGroups(branchId),
         superUserSettingsApi.getSettings(branchId),
@@ -187,8 +187,8 @@ const StockVoucher: React.FC = () => {
         const list: any[] = (taxRes.value as any).items || (taxRes.value as any).data || [];
         setTaxTypeOptions(list.map((t: any) => ({
           value: t.id,
-          label: `${t.code ? t.code + " — " : ""}${t.description}`,
-          rate: t.rate ?? t.percent ?? t.taxPercent ?? t.gstPercent ?? 0,
+          label: `${t.name} (${t.taxPercentage}%)`,
+          rate: t.taxPercentage ?? 0,
         })));
       }
       let locList: LocOption[] = [];
@@ -230,7 +230,7 @@ const StockVoucher: React.FC = () => {
         setSubType(st);
         setVoucherDate(d.voucherDate ? d.voucherDate.split("T")[0] : workingDate);
         setPartyAccId(d.partyAccId ?? 0);
-        if (d.partyAccId) fetchPartyBalance(d.partyAccId);
+        if (d.partyAccId) { fetchPartyBalance(d.partyAccId); fetchPartyState(d.partyAccId); }
         if (COMPLEX_SUBTYPES.includes(st)) {
           setRawEditData(d);
         } else {
@@ -288,6 +288,17 @@ const StockVoucher: React.FC = () => {
     finally { setBalLoading(false); }
   }, [branchId]);
 
+  const fetchPartyState = useCallback(async (accId: number) => {
+    if (!accId || !allowGstDeduction) return;
+    try {
+      const res = await api.makeRequest<any>(`/fetchdata/account-state/${branchId}/${accId}`, { method: "GET" });
+      const stateId: number = (res as any).stateId ?? 0;
+      if (stateId > 0 && user.branchStateId > 0) {
+        setTaxMode(stateId === user.branchStateId ? "CGST+SGST" : "IGST");
+      }
+    } catch { /* keep current taxMode */ }
+  }, [branchId, allowGstDeduction, user.branchStateId]);
+
   const fetchAvailableQty = async (itemId: number, locId: number) => {
     if (!itemId || !locId) { setEntryQtyInHand(""); return; }
     try {
@@ -309,12 +320,15 @@ const StockVoucher: React.FC = () => {
     if (autoRate > 0) setEntryRate(String(autoRate));
     if (opt.taxTypeId) {
       const tx = taxTypeOptions.find(t => t.value === opt.taxTypeId);
-      if (tx?.rate) setEntryGstRate(String(tx.rate));
+      if (tx != null) setEntryGstRate(String(tx.rate));
     }
     fetchAvailableQty(opt.value, locationId || confirmedLocId);
   };
 
   const handleAddItem = () => {
+    if ((subType === 64 || subType === 65) && !entryGroupId) {
+      Swal.fire("Validation", "Select a Stock Group before adding an item.", "warning"); return;
+    }
     if (!entryItemId) { Swal.fire("Validation", "Select an item.", "warning"); return; }
     const qty = parseFloat(entryQty);
     if (!qty || qty <= 0) { Swal.fire("Validation", "Enter a valid quantity.", "warning"); return; }
@@ -542,7 +556,7 @@ const StockVoucher: React.FC = () => {
                         <Select
                           options={partyAccounts}
                           value={partyAccounts.find(a => a.value === partyAccId) || null}
-                          onChange={o => { setPartyAccId(o?.value || 0); fetchPartyBalance(o?.value || 0); }}
+                          onChange={o => { setPartyAccId(o?.value || 0); fetchPartyBalance(o?.value || 0); fetchPartyState(o?.value || 0); }}
                           isClearable placeholder="Select account…"
                           styles={SEL_BLUE} menuPortalTarget={document.body} menuPosition="fixed"
                         />
@@ -575,14 +589,17 @@ const StockVoucher: React.FC = () => {
                     </div>
                     {allowGstDeduction && (
                       <div className="flex items-center gap-6 pt-1 border-t border-gray-100">
-                        <span className="text-xs font-semibold text-gray-600">Tax Mode:</span>
+                        <span className="text-xs font-semibold text-gray-600">GST Mode:</span>
                         {["CGST+SGST", "IGST"].map(mode => (
                           <label key={mode} className="flex items-center gap-2 cursor-pointer">
                             <input type="radio" name="taxMode" value={mode} checked={taxMode === mode} onChange={() => setTaxMode(mode)} className="accent-blue-600" />
                             <span className="text-sm font-medium text-gray-700">{mode}</span>
                           </label>
                         ))}
-                        <span className="text-xs text-gray-400">{taxMode === "CGST+SGST" ? "Same State" : "Inter-State"}</span>
+                        <span className="text-xs text-gray-400">
+                          {taxMode === "CGST+SGST" ? "Same State — auto-detected" : "Inter-State — auto-detected"}
+                          {" (override manually if needed)"}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -602,12 +619,15 @@ const StockVoucher: React.FC = () => {
                       <p className="text-xs font-bold text-emerald-700 uppercase tracking-wider mb-3">Add Item Entry</p>
                       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                         <div>
-                          <label className="block text-xs font-semibold text-gray-600 mb-1">Group Name</label>
+                          <label className="block text-xs font-semibold text-gray-600 mb-1">
+                            Stock Group {(subType === 64 || subType === 65) && <span className="text-red-500">*</span>}
+                          </label>
                           <Select
                             options={groups}
                             value={groups.find(g => g.value === entryGroupId) || null}
                             onChange={o => handleEntryGroupChange(o as GroupOption | null)}
-                            isClearable placeholder="All Groups"
+                            isClearable={subType !== 64 && subType !== 65}
+                            placeholder={(subType === 64 || subType === 65) ? "Select Group…" : "All Groups"}
                             styles={SEL_SM} menuPortalTarget={document.body} menuPosition="fixed"
                           />
                         </div>

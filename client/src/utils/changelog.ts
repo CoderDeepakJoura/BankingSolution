@@ -15,6 +15,18 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.28",
+    date: "2026-12-09",
+    changes: [
+      { type: "new", text: "Sale Bill: Sale Bill screen with customer binding (members + general accounts), GST auto-fetch with address, adjustment rows, and professional Tax Invoice print" },
+      { type: "new", text: "Bill Posting: post unposted sale bills as Stock Sale vouchers; Reprint button on both unposted and posted bill tables" },
+      { type: "new", text: "Reprint Bill: dedicated page under Bill Posting sidebar group to search and reprint any past sale bill with date/text filters" },
+      { type: "improvement", text: "Invoice print redesigned — letterhead with branch name and GSTIN, navy bill strip with sale-type badge, two-column party block, bordered item table, summary box with sub-total/GST/net/cash/balance, E&OE footer" },
+      { type: "improvement", text: "General Account Master: GST info (GSTIN, address) now captured and shown on accounts" },
+      { type: "improvement", text: "Account balance now includes opening balance from accopeningbalance for Saving/General/ShareMoney/RD accounts" },
+    ],
+  },
+  {
     version: "1.1.27",
     date: "2026-12-05",
     changes: [

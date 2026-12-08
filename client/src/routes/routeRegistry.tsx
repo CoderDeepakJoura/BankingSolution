@@ -242,6 +242,7 @@ import StockVoucher from "../pages/inventory/stock-voucher";
 import StockTransfer from "../pages/inventory/stock-transfer";
 import SaleBill from "../pages/inventory/sale-bill";
 import BillPosting from "../pages/inventory/bill-posting";
+import ReprintBill from "../pages/inventory/reprint-bill";
 import PurchaseReturn from "../pages/inventory/purchase-return";
 import SaleReturn from "../pages/inventory/sale-return";
 
@@ -621,6 +622,7 @@ export const ROUTES: RouteEntry[] = [
   { path: "/stock-transfer",                  element: <StockTransfer />,              label: "Stock Transfer",           category: "Inventory" },
   { path: "/sale-bill",                       element: <SaleBill />,                   label: "Sale Bill",                category: "Inventory" },
   { path: "/bill-posting",                    element: <BillPosting />,                label: "Bill Posting",             category: "Inventory" },
+  { path: "/reprint-bill",                    element: <ReprintBill />,                label: "Reprint Bill",             category: "Inventory" },
   { path: "/purchase-return",                 element: <PurchaseReturn />,             label: "Purchase Return",          category: "Inventory" },
   { path: "/sale-return",                     element: <SaleReturn />,                 label: "Sale Return",              category: "Inventory" },
   { path: "/stock-account-settings",          element: <StockAccountSettings />,       label: "Stock Account Settings",   category: "Inventory" },

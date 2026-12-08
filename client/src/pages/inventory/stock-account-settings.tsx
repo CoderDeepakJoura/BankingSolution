@@ -5,7 +5,7 @@ import Swal from "sweetalert2";
 import { useSelector } from "react-redux";
 import { RootState } from "../../redux";
 import Select from "react-select";
-import { ArrowLeft, Settings, ShoppingCart, TrendingUp, Package, Shuffle, Save } from "lucide-react";
+import { ArrowLeft, Settings, ShoppingCart, TrendingUp, Package, Shuffle, Save, Receipt } from "lucide-react";
 import * as inventoryApi from "../../services/inventoryApi";
 import commonservice from "../../services/common/commonservice";
 
@@ -29,6 +29,7 @@ const StockAccountSettings: React.FC = () => {
     salesAccId: 0,
     issueAccId: 0,
     adjustmentAccId: 0,
+    createVoucherWithBill: false,
   });
 
   useEffect(() => {
@@ -50,6 +51,7 @@ const StockAccountSettings: React.FC = () => {
             salesAccId: s.salesAccId || 0,
             issueAccId: s.issueAccId || 0,
             adjustmentAccId: s.adjustmentAccId || 0,
+            createVoucherWithBill: s.createVoucherWithBill ?? false,
           });
         }
       }
@@ -71,6 +73,7 @@ const StockAccountSettings: React.FC = () => {
         SalesAccId: form.salesAccId,
         IssueAccId: form.issueAccId,
         AdjustmentAccId: form.adjustmentAccId,
+        CreateVoucherWithBill: form.createVoucherWithBill,
       });
       Swal.fire({ icon: "success", title: "Saved!", text: "Stock account settings saved successfully.", confirmButtonColor: "#3B82F6" });
     } catch (err: any) {
@@ -221,6 +224,33 @@ const StockAccountSettings: React.FC = () => {
                             </div>
                           );
                         })}
+                      </div>
+                    </div>
+
+                    {/* Sale Bill Behaviour */}
+                    <div className="bg-amber-50 p-6 rounded-lg border border-amber-200">
+                      <h3 className="text-base font-semibold text-amber-800 mb-4 flex items-center gap-2">
+                        <Receipt className="w-5 h-5" />
+                        Sale Bill Behaviour
+                      </h3>
+                      <div className="flex items-start gap-4">
+                        <button
+                          type="button"
+                          onClick={() => setForm(f => ({ ...f, createVoucherWithBill: !f.createVoucherWithBill }))}
+                          className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${form.createVoucherWithBill ? "bg-amber-500" : "bg-gray-300"}`}
+                          role="switch"
+                          aria-checked={form.createVoucherWithBill}
+                        >
+                          <span className={`inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${form.createVoucherWithBill ? "translate-x-5" : "translate-x-0"}`} />
+                        </button>
+                        <div>
+                          <p className="text-sm font-semibold text-gray-800">Create Voucher Along with Sale Bill</p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            {form.createVoucherWithBill
+                              ? "Yes — the accounting voucher is generated automatically when a Sale Bill is saved."
+                              : "No — only the Sale Bill is saved. Post the voucher later from the Bill Posting screen."}
+                          </p>
+                        </div>
                       </div>
                     </div>
 

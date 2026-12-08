@@ -529,6 +529,16 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("stateid");
 
+                    b.Property<string>("AddressLine1")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("addressline1");
+
+                    b.Property<string>("AddressLine2")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("addressline2");
+
                     b.HasKey("ID", "BranchId")
                         .HasName("accgstinfo_pkey");
 
@@ -3539,6 +3549,140 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasName("pk_unit");
 
                     b.ToTable("unit");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.SaleBill", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<int>("billno")
+                        .HasColumnType("integer")
+                        .HasColumnName("billno");
+
+                    b.Property<DateTime>("billdate")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("billdate");
+
+                    b.Property<string>("customertype")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("customertype");
+
+                    b.Property<int?>("customerid")
+                        .HasColumnType("integer")
+                        .HasColumnName("customerid");
+
+                    b.Property<string?>("customername")
+                        .HasColumnType("text")
+                        .HasColumnName("customername");
+
+                    b.Property<int?>("locationid")
+                        .HasColumnType("integer")
+                        .HasColumnName("locationid");
+
+                    b.Property<decimal>("subtotal")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("subtotal");
+
+                    b.Property<decimal>("taxamount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("taxamount");
+
+                    b.Property<decimal>("totalamount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("totalamount");
+
+                    b.Property<string>("saletype")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("saletype");
+
+                    b.Property<decimal>("cashpaid")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("cashpaid");
+
+                    b.Property<decimal>("adjamount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("adjamount");
+
+                    b.Property<decimal>("netbillamount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("netbillamount");
+
+                    b.Property<bool>("isposted")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isposted");
+
+                    b.Property<int?>("voucherid")
+                        .HasColumnType("integer")
+                        .HasColumnName("voucherid");
+
+                    b.Property<string?>("narration")
+                        .HasColumnType("text")
+                        .HasColumnName("narration");
+
+                    b.Property<DateTime>("createdat")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("createdat");
+
+                    b.HasKey("id")
+                        .HasName("pk_salebill");
+
+                    b.ToTable("salebill");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.SaleBillAdjustment", b =>
+                {
+                    b.Property<int>("id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityAlwaysColumn(b.Property<int>("id"));
+
+                    b.Property<int>("branchid")
+                        .HasColumnType("integer")
+                        .HasColumnName("branchid");
+
+                    b.Property<int>("billid")
+                        .HasColumnType("integer")
+                        .HasColumnName("billid");
+
+                    b.Property<string>("adjtype")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("adjtype");
+
+                    b.Property<int>("accid")
+                        .HasColumnType("integer")
+                        .HasColumnName("accid");
+
+                    b.Property<decimal>("amount")
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<bool>("isadd")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isadd");
+
+                    b.HasKey("id")
+                        .HasName("PK_salebilladjustment");
+
+                    b.HasIndex("billid")
+                        .HasDatabaseName("ix_salebilladjustment_billid");
+
+                    b.ToTable("salebilladjustment");
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Location.Patwar", b =>
@@ -7630,6 +7774,16 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasConstraintName("fk_membernomineedetails_member");
 
                     b.Navigation("Member");
+                });
+
+            modelBuilder.Entity("BankingPlatform.Infrastructure.Models.Inventory.SaleBillAdjustment", b =>
+                {
+                    b.HasOne("BankingPlatform.Infrastructure.Models.Inventory.SaleBill", null)
+                        .WithMany()
+                        .HasForeignKey("billid")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_salebilladjustment_salebill");
                 });
 
             modelBuilder.Entity("BankingPlatform.Infrastructure.Models.AutoDebit.AutoDebitRun", b =>

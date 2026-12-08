@@ -71,6 +71,88 @@ public class StockVoucherService
         await _db.SaveChangesAsync();
     }
 
+    // ── Group-wise GL line builder ────────────────────────────────────────────
+
+    /// <summary>Public wrapper for SaleBillController to call.</summary>
+    public async Task<List<(int AccId, string EntryType, decimal Amount)>> GetGroupWiseGLLinesAsync(
+        int branchId, int subType, StockAccountSettings settings,
+        int partyAccId, IEnumerable<(int ItemId, decimal NetAmount)> itemLines)
+        => await BuildGroupWiseGLLinesAsync(branchId, subType, settings, partyAccId, itemLines);
+
+    private async Task<List<(int AccId, string EntryType, decimal Amount)>> BuildGroupWiseGLLinesAsync(
+        int branchId, int subType, StockAccountSettings settings,
+        int partyAccId, IEnumerable<(int ItemId, decimal NetAmount)> itemLines)
+    {
+        var linesList = itemLines.ToList();
+        var ids = linesList.Select(x => x.ItemId).Distinct().ToList();
+
+        var itemGroupMap = await _db.itemmaster.AsNoTracking()
+            .Where(x => ids.Contains(x.id) && x.branchid == branchId)
+            .ToDictionaryAsync(x => x.id, x => x.stockgroupid);
+
+        var groupIds = itemGroupMap.Values.Where(g => g > 0).Distinct().ToList();
+        var groupMap = groupIds.Count > 0
+            ? await _db.stockgroup.AsNoTracking()
+                .Where(x => groupIds.Contains(x.id) && x.branchid == branchId)
+                .ToDictionaryAsync(x => x.id)
+            : new Dictionary<int, StockGroup>();
+
+        var byAcc = new Dictionary<int, decimal>();
+        decimal grandTotal = 0;
+
+        foreach (var (itemId, netAmt) in linesList)
+        {
+            grandTotal += netAmt;
+            int gid = itemGroupMap.GetValueOrDefault(itemId);
+            groupMap.TryGetValue(gid, out var grp);
+            int accId = ResolveGroupAcc(subType, grp, settings);
+            byAcc[accId] = byAcc.GetValueOrDefault(accId) + netAmt;
+        }
+
+        var lines = new List<(int AccId, string EntryType, decimal Amount)>();
+
+        switch (subType)
+        {
+            case (int)Enums.VoucherSubType.StockPurchase:
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Dr", amt));
+                lines.Add((partyAccId, "Cr", grandTotal));
+                break;
+            case (int)Enums.VoucherSubType.StockSale:
+                lines.Add((partyAccId, "Dr", grandTotal));
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Cr", amt));
+                break;
+            case (int)Enums.VoucherSubType.StockPurchaseReturn:
+                lines.Add((partyAccId, "Dr", grandTotal));
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Cr", amt));
+                break;
+            case (int)Enums.VoucherSubType.StockSaleReturn:
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Dr", amt));
+                lines.Add((partyAccId, "Cr", grandTotal));
+                break;
+            case (int)Enums.VoucherSubType.StockIssue:
+                lines.Add((settings.issueaccid, "Dr", grandTotal));
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Cr", amt));
+                break;
+            case (int)Enums.VoucherSubType.StockAdjustmentIn:
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Dr", amt));
+                lines.Add((settings.adjustmentaccid, "Cr", grandTotal));
+                break;
+            case (int)Enums.VoucherSubType.StockAdjustmentOut:
+                lines.Add((settings.adjustmentaccid, "Dr", grandTotal));
+                foreach (var (acc, amt) in byAcc) lines.Add((acc, "Cr", amt));
+                break;
+            case (int)Enums.VoucherSubType.StockTransfer:
+                foreach (var (acc, amt) in byAcc)
+                {
+                    lines.Add((acc, "Dr", amt));
+                    lines.Add((acc, "Cr", amt));
+                }
+                break;
+        }
+
+        return lines;
+    }
+
     // ── Save Voucher ──────────────────────────────────────────────────────────
 
     public async Task<(string result, int voucherNo)> SaveAsync(StockVoucherSaveDTO dto)
@@ -173,23 +255,10 @@ public class StockVoucherService
                 });
             }
 
-            // 3. Build GL entries based on sub-type
+            // 3. Build GL entries based on sub-type (group-wise accounts)
             int row = 1;
-            int transferAccId = 0;
-            if (subType == (int)Enums.VoucherSubType.StockTransfer && dto.Items.Count > 0)
-            {
-                var firstItem = await _db.itemmaster.AsNoTracking()
-                    .Where(x => x.id == dto.Items[0].ItemId && x.branchid == dto.BranchId)
-                    .Select(x => new { x.stockgroupid }).FirstOrDefaultAsync();
-                if (firstItem != null)
-                {
-                    var grp = await _db.stockgroup.AsNoTracking()
-                        .Where(x => x.id == firstItem.stockgroupid && x.branchid == dto.BranchId)
-                        .Select(x => new { x.stocktransferaccid }).FirstOrDefaultAsync();
-                    transferAccId = grp?.stocktransferaccid ?? 0;
-                }
-            }
-            var glLines = BuildGLLines(subType, settings, dto.PartyAccId, subtotal, totalTax, grandTotal, transferAccId);
+            var itemNetLines = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; return (i.ItemId, a + Math.Round(a * i.TaxPercent / 100, 2)); });
+            var glLines = await BuildGroupWiseGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, itemNetLines);
             foreach (var (accId, entryType, amount) in glLines)
             {
                 if (accId <= 0 || amount == 0) continue;
@@ -235,26 +304,19 @@ public class StockVoucherService
             .Select(x => new { x.id, x.code, x.name }).ToListAsync();
 
         // Derive party account from GL entries
-        var settings = await _db.stockaccountsettings.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.branchid == branchId);
-        int partyAccId = 0;
-        if (settings != null)
+        // Purchase/SaleReturn: party = single Cr entry; Sale/PurchaseReturn: party = single Dr entry
+        var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
+            .Where(x => x.VoucherID == voucherId && x.BrId == branchId)
+            .Select(x => new { x.AccountId, x.VoucherEntryType })
+            .ToListAsync();
+        int partyAccId = v.VoucherSubType switch
         {
-            var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
-                .Where(x => x.VoucherID == voucherId && x.BrId == branchId)
-                .Select(x => new { x.AccountId, x.VoucherEntryType })
-                .ToListAsync();
-
-            int subType = v.VoucherSubType;
-            if (subType == (int)Enums.VoucherSubType.StockPurchase)
-                partyAccId = glEntries.FirstOrDefault(e => e.VoucherEntryType == "Cr" && e.AccountId != settings.purchaseaccid)?.AccountId ?? 0;
-            else if (subType == (int)Enums.VoucherSubType.StockSale)
-                partyAccId = glEntries.FirstOrDefault(e => e.VoucherEntryType == "Dr" && e.AccountId != settings.salesaccid)?.AccountId ?? 0;
-            else if (subType == (int)Enums.VoucherSubType.StockPurchaseReturn)
-                partyAccId = glEntries.FirstOrDefault(e => e.VoucherEntryType == "Dr")?.AccountId ?? 0;
-            else if (subType == (int)Enums.VoucherSubType.StockSaleReturn)
-                partyAccId = glEntries.FirstOrDefault(e => e.VoucherEntryType == "Cr" && e.AccountId != settings.salesaccid)?.AccountId ?? 0;
-        }
+            (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSaleReturn =>
+                glEntries.FirstOrDefault(e => e.VoucherEntryType == "Cr")?.AccountId ?? 0,
+            (int)Enums.VoucherSubType.StockSale or (int)Enums.VoucherSubType.StockPurchaseReturn =>
+                glEntries.FirstOrDefault(e => e.VoucherEntryType == "Dr")?.AccountId ?? 0,
+            _ => 0
+        };
 
         decimal subtotal = details.Sum(d => d.amount);
         decimal taxTotal = details.Sum(d => d.taxamount);
@@ -372,26 +434,13 @@ public class StockVoucherService
                 });
             }
 
-            // 4. Insert new GL entries
+            // 4. Insert new GL entries (group-wise accounts)
             int row = 1;
             DateTime valueDate = DateTime.SpecifyKind(dto.VoucherDate, DateTimeKind.Utc);
             bool autoVerify = await _cf.IsAutoVerification(dto.BranchId);
             string voucherStatus = autoVerify ? "V" : "A";
-            int transferAccIdUpd = 0;
-            if (subType == (int)Enums.VoucherSubType.StockTransfer && dto.Items.Count > 0)
-            {
-                var firstItem2 = await _db.itemmaster.AsNoTracking()
-                    .Where(x => x.id == dto.Items[0].ItemId && x.branchid == dto.BranchId)
-                    .Select(x => new { x.stockgroupid }).FirstOrDefaultAsync();
-                if (firstItem2 != null)
-                {
-                    var grp2 = await _db.stockgroup.AsNoTracking()
-                        .Where(x => x.id == firstItem2.stockgroupid && x.branchid == dto.BranchId)
-                        .Select(x => new { x.stocktransferaccid }).FirstOrDefaultAsync();
-                    transferAccIdUpd = grp2?.stocktransferaccid ?? 0;
-                }
-            }
-            var glLines = BuildGLLines(subType, settings, dto.PartyAccId, subtotal, totalTax, grandTotal, transferAccIdUpd);
+            var itemNetLinesUpd = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; return (i.ItemId, a + Math.Round(a * i.TaxPercent / 100, 2)); });
+            var glLines = await BuildGroupWiseGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, itemNetLinesUpd);
             foreach (var (accId, entryType, amount) in glLines)
             {
                 if (accId <= 0 || amount == 0) continue;
@@ -495,63 +544,26 @@ public class StockVoucherService
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    // Returns GL line tuples: (accountId, Dr/Cr, amount)
-    private static List<(int AccId, string EntryType, decimal Amount)> BuildGLLines(
-        int subType, StockAccountSettings s, int partyAccId,
-        decimal subtotal, decimal totalTax, decimal grandTotal,
-        int transferAccId = 0)
-    {
-        var lines = new List<(int, string, decimal)>();
-
-        if (subType == (int)Enums.VoucherSubType.StockPurchase)
+    private static int ResolveGroupAcc(int subType, StockGroup? grp, StockAccountSettings s)
+        => subType switch
         {
-            lines.Add((s.purchaseaccid, "Dr", subtotal));
-            if (totalTax > 0) lines.Add((s.purchaseaccid, "Dr", totalTax)); // GST Input — use purchaseaccid fallback; override via taxtype if needed
-            lines.Add((partyAccId, "Cr", grandTotal));
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockSale)
-        {
-            lines.Add((partyAccId, "Dr", grandTotal));
-            lines.Add((s.salesaccid, "Cr", subtotal));
-            if (totalTax > 0) lines.Add((s.salesaccid, "Cr", totalTax)); // GST Output fallback
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockIssue)
-        {
-            lines.Add((s.issueaccid, "Dr", subtotal));
-            lines.Add((s.purchaseaccid, "Cr", subtotal));
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockPurchaseReturn)
-        {
-            lines.Add((partyAccId, "Dr", grandTotal));
-            lines.Add((s.purchaseaccid, "Cr", subtotal));
-            if (totalTax > 0) lines.Add((s.purchaseaccid, "Cr", totalTax));
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockSaleReturn)
-        {
-            lines.Add((s.salesaccid, "Dr", subtotal));
-            if (totalTax > 0) lines.Add((s.salesaccid, "Dr", totalTax));
-            lines.Add((partyAccId, "Cr", grandTotal));
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockAdjustmentIn)
-        {
-            lines.Add((s.purchaseaccid, "Dr", subtotal));
-            lines.Add((s.adjustmentaccid, "Cr", subtotal));
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockAdjustmentOut)
-        {
-            lines.Add((s.adjustmentaccid, "Dr", subtotal));
-            lines.Add((s.purchaseaccid, "Cr", subtotal));
-        }
-        else if (subType == (int)Enums.VoucherSubType.StockTransfer)
-        {
-            // Transfer uses stocktransferaccid from group if available, else purchaseaccid fallback
-            // Both Dr and Cr go to the same transfer account (net-zero — location tracking is in stockvoucherdetail)
-            lines.Add((transferAccId > 0 ? transferAccId : s.purchaseaccid, "Dr", subtotal));
-            lines.Add((transferAccId > 0 ? transferAccId : s.purchaseaccid, "Cr", subtotal));
-        }
-
-        return lines;
-    }
+            (int)Enums.VoucherSubType.StockPurchase or
+            (int)Enums.VoucherSubType.StockIssue or
+            (int)Enums.VoucherSubType.StockAdjustmentIn or
+            (int)Enums.VoucherSubType.StockAdjustmentOut =>
+                grp?.purchaseaccid > 0 ? grp!.purchaseaccid!.Value : s.purchaseaccid,
+            (int)Enums.VoucherSubType.StockSale =>
+                grp?.salesaccid > 0 ? grp!.salesaccid!.Value : s.salesaccid,
+            (int)Enums.VoucherSubType.StockPurchaseReturn =>
+                grp?.purchasereturnaccid > 0 ? grp!.purchasereturnaccid!.Value :
+                grp?.purchaseaccid > 0 ? grp!.purchaseaccid!.Value : s.purchaseaccid,
+            (int)Enums.VoucherSubType.StockSaleReturn =>
+                grp?.salesreturnaccid > 0 ? grp!.salesreturnaccid!.Value :
+                grp?.salesaccid > 0 ? grp!.salesaccid!.Value : s.salesaccid,
+            (int)Enums.VoucherSubType.StockTransfer =>
+                grp?.stocktransferaccid > 0 ? grp!.stocktransferaccid!.Value : s.purchaseaccid,
+            _ => s.purchaseaccid
+        };
 
     private static string SubTypeName(int subType) => subType switch
     {
@@ -664,11 +676,7 @@ public class StockVoucherService
             var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
                 .Where(x => x.VoucherID == v.Id && x.BrId == branchId)
                 .ToListAsync();
-            var settings = await _db.stockaccountsettings.AsNoTracking()
-                .FirstOrDefaultAsync(x => x.branchid == branchId);
-            int partyAccId2 = settings != null
-                ? (glEntries.FirstOrDefault(e => e.VoucherEntryType == "Cr" && e.AccountId != settings.purchaseaccid)?.AccountId ?? 0)
-                : 0;
+            int partyAccId2 = glEntries.FirstOrDefault(e => e.VoucherEntryType == "Cr")?.AccountId ?? 0;
             string partyName = partyAccId2 > 0
                 ? (await _db.accountmaster.AsNoTracking()
                     .Where(x => x.ID == partyAccId2 && x.BranchId == branchId)
@@ -705,16 +713,12 @@ public class StockVoucherService
             .ToListAsync();
 
         var result = new List<StockBillSummaryDTO>();
-        var settings = await _db.stockaccountsettings.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.branchid == branchId);
         foreach (var v in vouchers)
         {
             var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
                 .Where(x => x.VoucherID == v.Id && x.BrId == branchId)
                 .ToListAsync();
-            int partyAccId3 = settings != null
-                ? (glEntries.FirstOrDefault(e => e.VoucherEntryType == "Dr" && e.AccountId != settings.salesaccid)?.AccountId ?? 0)
-                : 0;
+            int partyAccId3 = glEntries.FirstOrDefault(e => e.VoucherEntryType == "Dr")?.AccountId ?? 0;
             string partyName3 = partyAccId3 > 0
                 ? (await _db.accountmaster.AsNoTracking()
                     .Where(x => x.ID == partyAccId3 && x.BranchId == branchId)
