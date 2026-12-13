@@ -75,6 +75,7 @@ builder.Services.AddSingleton<BankingPlatform.API.Service.Migration.BackupUpload
 builder.Services.AddScoped<BankingPlatform.API.Service.Migration.MigrationService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Migration.BackupMigrationService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Inventory.StockVoucherService>();
+builder.Services.AddScoped<BankingPlatform.API.Service.Inventory.StockReportService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.VoucherPrint.VoucherPrintService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.FDBond.FDBondService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Receipt.ReceiptService>();

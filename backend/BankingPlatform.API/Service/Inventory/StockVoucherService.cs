@@ -198,8 +198,8 @@ public class StockVoucherService
             int gid = itemGroupMap.GetValueOrDefault(itemId);
             groupMap.TryGetValue(gid, out var grp);
             int stockAccId = ResolveGroupAcc(subType, grp, settings);
-            byStockAcc[stockAccId] = byStockAcc.GetValueOrDefault(stockAccId) + taxable;
 
+            bool gstPosted = false;
             if (tax > 0 && taxTypeId.HasValue && taxTypeId.Value > 0
                 && taxTypeMap.TryGetValue(taxTypeId.Value, out var tt))
             {
@@ -208,7 +208,11 @@ public class StockVoucherService
                     int igstAccId = isPurchase ? (tt.IgstInAccId ?? 0) : (tt.IgstOutAccId ?? 0);
                     int fallback  = isPurchase ? tt.InAccId : tt.OutAccId;
                     int acc = igstAccId > 0 ? igstAccId : fallback;
-                    if (acc > 0) byGstAcc[acc] = byGstAcc.GetValueOrDefault(acc) + tax;
+                    if (acc > 0)
+                    {
+                        byGstAcc[acc] = byGstAcc.GetValueOrDefault(acc) + tax;
+                        gstPosted = true;
+                    }
                 }
                 else
                 {
@@ -217,13 +221,18 @@ public class StockVoucherService
                     decimal otherHalf = tax - half;
                     int cgstAccId = isPurchase ? tt.InAccId : tt.OutAccId;
                     int sgstAccId = (isPurchase ? tt.SgstInAccId : tt.SgstOutAccId) ?? 0;
-                    if (cgstAccId > 0) byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + half;
-                    if (sgstAccId > 0)
-                        byGstAcc[sgstAccId] = byGstAcc.GetValueOrDefault(sgstAccId) + otherHalf;
-                    else if (cgstAccId > 0)
-                        byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + otherHalf;
+                    if (cgstAccId > 0 || sgstAccId > 0)
+                    {
+                        if (cgstAccId > 0) byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + half;
+                        if (sgstAccId > 0) byGstAcc[sgstAccId] = byGstAcc.GetValueOrDefault(sgstAccId) + otherHalf;
+                        else if (cgstAccId > 0) byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + otherHalf;
+                        gstPosted = true;
+                    }
                 }
             }
+
+            // If no dedicated GST account resolved, lump tax into the stock account so Dr = Cr
+            byStockAcc[stockAccId] = byStockAcc.GetValueOrDefault(stockAccId) + taxable + (gstPosted ? 0 : tax);
         }
 
         var lines = new List<(int AccId, string EntryType, decimal Amount)>();

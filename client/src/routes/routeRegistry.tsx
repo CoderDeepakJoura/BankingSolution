@@ -245,6 +245,14 @@ import BillPosting from "../pages/inventory/bill-posting";
 import SaleBillManage from "../pages/inventory/sale-bill-manage";
 import PurchaseReturn from "../pages/inventory/purchase-return";
 import SaleReturn from "../pages/inventory/sale-return";
+import PurchaseReport from "../pages/inventory/reports/purchase-report";
+import SaleReport from "../pages/inventory/reports/sale-report";
+import PurchaseReturnReport from "../pages/inventory/reports/purchase-return-report";
+import SaleReturnReport from "../pages/inventory/reports/sale-return-report";
+import TransferReport from "../pages/inventory/reports/transfer-report";
+import StockGroupDetail from "../pages/inventory/reports/stock-group-detail";
+import ItemStockRegister from "../pages/inventory/reports/item-stock-register";
+import TradingAccount from "../pages/inventory/reports/trading-account";
 
 export interface RouteEntry {
   path: string;
@@ -626,6 +634,15 @@ export const ROUTES: RouteEntry[] = [
   { path: "/purchase-return",                 element: <PurchaseReturn />,             label: "Purchase Return",          category: "Inventory" },
   { path: "/sale-return",                     element: <SaleReturn />,                 label: "Sale Return",              category: "Inventory" },
   { path: "/stock-account-settings",          element: <StockAccountSettings />,       label: "Stock Account Settings",   category: "Inventory" },
+  // ── Inventory Reports ──────────────────────────────────────────────────────
+  { path: "/inv-report-purchase",             element: <PurchaseReport />,             label: "Purchase Report",          category: "Inventory Reports" },
+  { path: "/inv-report-sale",                 element: <SaleReport />,                 label: "Sale Report",              category: "Inventory Reports" },
+  { path: "/inv-report-purchase-return",      element: <PurchaseReturnReport />,       label: "Purchase Return Report",   category: "Inventory Reports" },
+  { path: "/inv-report-sale-return",          element: <SaleReturnReport />,           label: "Sale Return Report",       category: "Inventory Reports" },
+  { path: "/inv-report-transfer",             element: <TransferReport />,             label: "Stock Transfer Report",    category: "Inventory Reports" },
+  { path: "/inv-report-stock-group",          element: <StockGroupDetail />,           label: "Stock Group Detail",       category: "Inventory Reports" },
+  { path: "/inv-report-item-register",        element: <ItemStockRegister />,          label: "Item Stock Register",      category: "Inventory Reports" },
+  { path: "/inv-report-trading-account",      element: <TradingAccount />,             label: "Trading Account",          category: "Inventory Reports" },
 ];
 
 /** All searchable screens for the header search bar. Imported from screenList to avoid circular deps. */

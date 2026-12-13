@@ -15,6 +15,17 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.36",
+    date: "2026-12-13",
+    changes: [
+      { type: "new", text: "8 Inventory Reports: Purchase, Sale, Purchase Return, Sale Return, Transfer Report, Stock Group Detail, Item Wise Stock Register, Trading Account" },
+      { type: "new", text: "Stock Group Detail — collapsible groups, 3 valuation methods (Last Purchase Rate / Weighted Average / FIFO)" },
+      { type: "new", text: "Item Stock Register — running FIFO ledger with opening balance, in/out, and closing balance summary tiles" },
+      { type: "new", text: "Trading Account — T-format Dr/Cr layout with Gross Profit/Loss banner and configurable closing stock valuation" },
+      { type: "new", text: "All reports support Print, PDF export, and Excel export" },
+    ],
+  },
+  {
     version: "1.1.35",
     date: "2026-12-13",
     changes: [

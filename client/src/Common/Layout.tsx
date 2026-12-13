@@ -488,6 +488,20 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             { label: "Bill Posting",  path: "/bill-posting"       },
           ],
         },
+        {
+          label: "Reports",
+          path: "",
+          subItems: [
+            { label: "Purchase Report",        path: "/inv-report-purchase" },
+            { label: "Sale Report",            path: "/inv-report-sale" },
+            { label: "Purchase Return Report", path: "/inv-report-purchase-return" },
+            { label: "Sale Return Report",     path: "/inv-report-sale-return" },
+            { label: "Transfer Report",        path: "/inv-report-transfer" },
+            { label: "Stock Group Detail",     path: "/inv-report-stock-group" },
+            { label: "Item Stock Register",    path: "/inv-report-item-register" },
+            { label: "Trading Account",        path: "/inv-report-trading-account" },
+          ],
+        },
       ],
     },
     {
