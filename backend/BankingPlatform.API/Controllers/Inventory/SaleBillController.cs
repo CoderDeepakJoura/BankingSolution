@@ -314,8 +314,12 @@ public class SaleBillController : ControllerBase
                 await _db.SaveChangesAsync();
             }
 
-            _db.salebilldetail.RemoveRange(_db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId));
-            _db.salebilladjustment.RemoveRange(_db.salebilladjustment.Where(x => x.billid == id && x.branchid == branchId));
+            var details = await _db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId).ToListAsync();
+            var adjs    = await _db.salebilladjustment.Where(x => x.billid == id && x.branchid == branchId).ToListAsync();
+            if (details.Any()) _db.salebilldetail.RemoveRange(details);
+            if (adjs.Any())    _db.salebilladjustment.RemoveRange(adjs);
+            await _db.SaveChangesAsync();
+
             _db.salebill.Remove(bill);
             await _db.SaveChangesAsync();
             await tx.CommitAsync();
