@@ -165,7 +165,8 @@ public class StockVoucherService
     {
         var list = items.ToList();
         bool isIgst = taxMode == "IGST";
-        bool isPurchase = subType == (int)Enums.VoucherSubType.StockPurchase;
+        // PurchaseReturn uses input GST accounts (same as Purchase); SaleReturn uses output accounts (same as Sale)
+        bool isPurchase = subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockPurchaseReturn;
 
         var ids = list.Select(x => x.ItemId).Distinct().ToList();
         var itemGroupMap = await _db.itemmaster.AsNoTracking()
@@ -227,7 +228,10 @@ public class StockVoucherService
 
         var lines = new List<(int AccId, string EntryType, decimal Amount)>();
 
-        if (subType == (int)Enums.VoucherSubType.StockPurchase)
+        // Purchase / SaleReturn: Dr stock+GST, Cr party
+        // Sale / PurchaseReturn: Dr party, Cr stock+GST
+        bool stockDr = subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSaleReturn;
+        if (stockDr)
         {
             foreach (var (acc, amt) in byStockAcc) if (acc > 0 && amt > 0) lines.Add((acc, "Dr", amt));
             foreach (var (acc, amt) in byGstAcc)   if (acc > 0 && amt > 0) lines.Add((acc, "Dr", amt));
@@ -345,19 +349,21 @@ public class StockVoucherService
                 });
             }
 
-            // 3. Build GL entries — split taxable vs GST for purchase/sale
+            // 3. Build GL entries — split taxable vs GST for purchase/sale/returns
             int row = 1;
             List<(int AccId, string EntryType, decimal Amount)> glLines;
-            if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale)
+            if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale
+                or (int)Enums.VoucherSubType.StockSaleReturn or (int)Enums.VoucherSubType.StockPurchaseReturn)
             {
                 var splitItems = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; decimal t = Math.Round(a * i.TaxPercent / 100, 2); return (i.ItemId, a, t, i.TaxTypeId); });
                 glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems, dto.TaxMode);
 
                 // Adjust party line for OtherAccounts (round-off, freight, discount)
-                if (dto.OtherAccounts.Count > 0)
+                if (dto.OtherAccounts?.Count > 0)
                 {
                     decimal adjNet = dto.OtherAccounts.Sum(o => o.ChargeType == "+" ? o.Amount : -o.Amount);
-                    string partyType = subType == (int)Enums.VoucherSubType.StockPurchase ? "Cr" : "Dr";
+                    // Purchase/SaleReturn: party is Cr; Sale/PurchaseReturn: party is Dr
+                    string partyType = subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSaleReturn ? "Cr" : "Dr";
                     for (int k = 0; k < glLines.Count; k++)
                     {
                         if (glLines[k].AccId == dto.PartyAccId && glLines[k].EntryType == partyType)
@@ -369,9 +375,9 @@ public class StockVoucherService
                     foreach (var oa in dto.OtherAccounts)
                     {
                         if (oa.AccId <= 0 || oa.Amount == 0) continue;
-                        // Purchase: "+" → Dr (adds to expense side), "-" → Cr (income side reduces total)
-                        // Sale:     "+" → Cr (adds to income side),   "-" → Dr (expense side reduces total)
-                        string oeType = subType == (int)Enums.VoucherSubType.StockPurchase
+                        // Purchase/SaleReturn: "+" → Dr, "-" → Cr; Sale/PurchaseReturn: "+" → Cr, "-" → Dr
+                        bool drFirst = subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSaleReturn;
+                        string oeType = drFirst
                             ? (oa.ChargeType == "+" ? "Dr" : "Cr")
                             : (oa.ChargeType == "+" ? "Cr" : "Dr");
                         glLines.Add((oa.AccId, oeType, oa.Amount));
@@ -558,21 +564,22 @@ public class StockVoucherService
                 });
             }
 
-            // 4. Insert new GL entries — split taxable vs GST for purchase/sale
+            // 4. Insert new GL entries — split taxable vs GST for purchase/sale/returns
             int row = 1;
             DateTime valueDate = DateTime.SpecifyKind(dto.VoucherDate, DateTimeKind.Utc);
             bool autoVerify = await _cf.IsAutoVerification(dto.BranchId);
             string voucherStatus = autoVerify ? "V" : "A";
             List<(int AccId, string EntryType, decimal Amount)> glLines;
-            if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale)
+            if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale
+                or (int)Enums.VoucherSubType.StockSaleReturn or (int)Enums.VoucherSubType.StockPurchaseReturn)
             {
                 var splitItems = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; decimal t = Math.Round(a * i.TaxPercent / 100, 2); return (i.ItemId, a, t, i.TaxTypeId); });
                 glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems, dto.TaxMode);
 
-                if (dto.OtherAccounts.Count > 0)
+                if (dto.OtherAccounts?.Count > 0)
                 {
                     decimal adjNet = dto.OtherAccounts.Sum(o => o.ChargeType == "+" ? o.Amount : -o.Amount);
-                    string partyType = subType == (int)Enums.VoucherSubType.StockPurchase ? "Cr" : "Dr";
+                    string partyType = subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSaleReturn ? "Cr" : "Dr";
                     for (int k = 0; k < glLines.Count; k++)
                     {
                         if (glLines[k].AccId == dto.PartyAccId && glLines[k].EntryType == partyType)
@@ -584,7 +591,8 @@ public class StockVoucherService
                     foreach (var oa in dto.OtherAccounts)
                     {
                         if (oa.AccId <= 0 || oa.Amount == 0) continue;
-                        string oeType = subType == (int)Enums.VoucherSubType.StockPurchase
+                        bool drFirst = subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSaleReturn;
+                        string oeType = drFirst
                             ? (oa.ChargeType == "+" ? "Dr" : "Cr")
                             : (oa.ChargeType == "+" ? "Cr" : "Dr");
                         glLines.Add((oa.AccId, oeType, oa.Amount));

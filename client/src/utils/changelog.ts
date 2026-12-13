@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.34",
+    date: "2026-12-13",
+    changes: [
+      { type: "improvement", text: "﻿Sale Return and Purchase Return: GST split accounting (CGST/SGST/IGST), sidebar entries, TaxMode toggle, back button fix" },
+    ],
+  },
+  {
     version: "1.1.33",
     date: "2026-12-13",
     changes: [

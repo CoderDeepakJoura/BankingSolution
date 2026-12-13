@@ -60,6 +60,7 @@ const SaleReturn: React.FC = () => {
   const [returnRows, setReturnRows]           = useState<ReturnRow[]>([]);
   const [stagedItems, setStagedItems]         = useState<ReturnRow[]>([]);
   const [allowGst, setAllowGst]               = useState(true);
+  const [taxMode, setTaxMode]                 = useState<"CGST+SGST" | "IGST">("CGST+SGST");
 
   useEffect(() => {
     const load = async () => {
@@ -156,6 +157,7 @@ const SaleReturn: React.FC = () => {
 
     const dto = {
       BranchId: branchId, VoucherDate: voucherDate, VoucherSubType: 68,
+      TaxMode: taxMode,
       PartyAccId: customerAccId || null, Narration: narration || "Sale Return",
       OriginalVoucherId: selectedBillId,
       LocationId: confirmedLocId || null,
@@ -188,7 +190,7 @@ const SaleReturn: React.FC = () => {
           locations={locationOptions}
           title="Select Return Location"
           onConfirm={(locId) => { setConfirmedLocId(locId); setShowLocModal(false); }}
-          onCancel={() => confirmedLocId ? setShowLocModal(false) : navigate(-1)}
+          onCancel={() => confirmedLocId ? setShowLocModal(false) : navigate("/dashboard")}
         />
         <div className="w-full space-y-5">
 
@@ -203,7 +205,7 @@ const SaleReturn: React.FC = () => {
                 <p className="text-purple-100 text-sm">Return items from an original sale voucher</p>
               </div>
             </div>
-            <button onClick={() => navigate(-1)} className="flex items-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-lg text-sm font-medium transition-all">
+            <button onClick={() => navigate("/dashboard")} className="flex items-center gap-2 px-4 py-2 bg-white/20 hover:bg-white/30 text-white rounded-lg text-sm font-medium transition-all">
               <ArrowLeft className="w-4 h-4" /> Back
             </button>
           </div>
@@ -214,6 +216,17 @@ const SaleReturn: React.FC = () => {
               <h2 className="text-sm font-bold text-white uppercase tracking-wider">Section 1 — Return Details</h2>
             </div>
             <div className="p-5">
+              {allowGst && (
+                <div className="mb-4 flex items-center gap-2">
+                  <span className="text-sm font-semibold text-gray-700">Tax Mode:</span>
+                  {(["CGST+SGST", "IGST"] as const).map(m => (
+                    <button key={m} type="button" onClick={() => setTaxMode(m)}
+                      className={`px-4 py-1.5 rounded-full text-xs font-semibold border transition-all ${taxMode === m ? "bg-violet-600 text-white border-violet-600" : "bg-white text-gray-600 border-gray-300 hover:border-violet-400"}`}>
+                      {m}
+                    </button>
+                  ))}
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-gray-700 mb-1.5">Return Date <span className="text-red-500">*</span></label>
