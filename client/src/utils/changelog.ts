@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.32",
+    date: "2026-12-13",
+    changes: [
+      { type: "improvement", text: "Manage Sale Bills screen: date/status filter, reprint, delete; fix posted bill delete FK error; remove redundant Reprint Bill screen; Tax Type dropdown show account name only" },
+    ],
+  },
+  {
     version: "1.1.31",
     date: "2026-12-13",
     changes: [

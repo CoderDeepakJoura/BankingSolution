@@ -287,12 +287,31 @@ public class SaleBillController : ControllerBase
             if (bill.isposted && bill.voucherid.HasValue)
             {
                 int vid = bill.voucherid.Value;
-                var glEntries = _db.vouchercreditdebitdetails.Where(x => x.VoucherID == vid && x.BrId == branchId);
-                _db.vouchercreditdebitdetails.RemoveRange(glEntries);
+
+                // stockvoucherdetail has no CASCADE from voucher — must delete before SaveChanges
                 var stockDetails = _db.stockvoucherdetail.Where(x => x.voucherid == vid && x.branchid == branchId);
                 _db.stockvoucherdetail.RemoveRange(stockDetails);
+                await _db.SaveChangesAsync();
+
+                // stockmain also has no CASCADE — delete if present (safety, matches VoucherOperationsService)
+                var stockMains = await _db.stockmain.Where(x => x.VmId == vid && x.BrId == branchId).ToListAsync();
+                foreach (var sm in stockMains)
+                {
+                    var td  = await _db.stocktaxdetail.Where(x => x.StockMainId == sm.Id).ToListAsync();
+                    var sd  = await _db.gstservicedetail.Where(x => x.StockMainId == sm.Id).ToListAsync();
+                    var smd = await _db.smdetail.Where(x => x.StockMainId == sm.Id).ToListAsync();
+                    var bbd = await _db.stockbillbookdetail.Where(x => x.StockMainId == sm.Id).ToListAsync();
+                    if (td.Any())  _db.stocktaxdetail.RemoveRange(td);
+                    if (sd.Any())  _db.gstservicedetail.RemoveRange(sd);
+                    if (smd.Any()) _db.smdetail.RemoveRange(smd);
+                    if (bbd.Any()) _db.stockbillbookdetail.RemoveRange(bbd);
+                }
+                if (stockMains.Any()) { _db.stockmain.RemoveRange(stockMains); await _db.SaveChangesAsync(); }
+
+                // vouchercreditdebitdetails has ON DELETE CASCADE from voucher — no manual remove needed
                 var voucher = await _db.voucher.FirstOrDefaultAsync(x => x.Id == vid && x.BrID == branchId);
                 if (voucher != null) _db.voucher.Remove(voucher);
+                await _db.SaveChangesAsync();
             }
 
             _db.salebilldetail.RemoveRange(_db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId));

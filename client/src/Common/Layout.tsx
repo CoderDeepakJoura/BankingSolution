@@ -474,6 +474,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           path: "",
           subItems: [
             { label: "Sale Bill",              path: "/sale-bill" },
+            { label: "Manage Sale Bills",      path: "/sale-bill-manage" },
             { label: "Stock Voucher",          path: "/stock-voucher" },
             { label: "Stock Account Settings", path: "/stock-account-settings" },
           ],
@@ -483,7 +484,6 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           path: "",
           subItems: [
             { label: "Bill Posting",  path: "/bill-posting"       },
-            { label: "Reprint Bill",  path: "/reprint-bill"       },
           ],
         },
       ],

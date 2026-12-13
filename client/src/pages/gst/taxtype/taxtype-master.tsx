@@ -255,7 +255,7 @@ const TaxTypeMaster: React.FC = () => {
                     <option value={0}>-- Select Account --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.accountNumber} - {a.accountName}
+                        {a.accountName}
                       </option>
                     ))}
                   </select>
@@ -275,7 +275,7 @@ const TaxTypeMaster: React.FC = () => {
                     <option value={0}>-- Select Account --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.accountNumber} - {a.accountName}
+                        {a.accountName}
                       </option>
                     ))}
                   </select>
@@ -298,7 +298,7 @@ const TaxTypeMaster: React.FC = () => {
                     <option value={0}>-- Not Set --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.accountNumber} - {a.accountName}
+                        {a.accountName}
                       </option>
                     ))}
                   </select>
@@ -318,7 +318,7 @@ const TaxTypeMaster: React.FC = () => {
                     <option value={0}>-- Not Set --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.accountNumber} - {a.accountName}
+                        {a.accountName}
                       </option>
                     ))}
                   </select>
@@ -338,7 +338,7 @@ const TaxTypeMaster: React.FC = () => {
                     <option value={0}>-- Not Set --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.accountNumber} - {a.accountName}
+                        {a.accountName}
                       </option>
                     ))}
                   </select>
@@ -358,7 +358,7 @@ const TaxTypeMaster: React.FC = () => {
                     <option value={0}>-- Not Set --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
-                        {a.accountNumber} - {a.accountName}
+                        {a.accountName}
                       </option>
                     ))}
                   </select>
