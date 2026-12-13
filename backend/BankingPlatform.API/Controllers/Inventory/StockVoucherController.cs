@@ -12,11 +12,13 @@ public class StockVoucherController : ControllerBase
 {
     private readonly StockVoucherService _svc;
     private readonly ILogger<StockVoucherController> _logger;
+    private readonly CommonFunctions _cf;
 
-    public StockVoucherController(StockVoucherService svc, ILogger<StockVoucherController> logger)
+    public StockVoucherController(StockVoucherService svc, ILogger<StockVoucherController> logger, CommonFunctions cf)
     {
         _svc = svc;
         _logger = logger;
+        _cf = cf;
     }
 
     // ── Account Settings ──────────────────────────────────────────────────────
@@ -49,7 +51,8 @@ public class StockVoucherController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error saving stock voucher");
+            _logger.LogError(ex, "Error in Save stock voucher.");
+            await _cf.LogErrors(ex, nameof(Save), nameof(StockVoucherController));
             return StatusCode(500, new { Success = false, Message = ex.Message });
         }
     }
@@ -74,7 +77,8 @@ public class StockVoucherController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error updating stock voucher {VoucherId}", voucherId);
+            _logger.LogError(ex, "Error in Update stock voucher {VoucherId}.", voucherId);
+            await _cf.LogErrors(ex, nameof(Update), nameof(StockVoucherController));
             return StatusCode(500, new { Success = false, Message = ex.Message });
         }
     }
@@ -91,7 +95,8 @@ public class StockVoucherController : ControllerBase
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Error deleting stock voucher {VoucherId}", voucherId);
+            _logger.LogError(ex, "Error in Delete stock voucher {VoucherId}.", voucherId);
+            await _cf.LogErrors(ex, nameof(Delete), nameof(StockVoucherController));
             return StatusCode(500, new { Success = false, Message = ex.Message });
         }
     }

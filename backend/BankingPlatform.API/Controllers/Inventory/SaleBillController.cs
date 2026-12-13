@@ -266,7 +266,8 @@ public class SaleBillController : ControllerBase
         catch (Exception ex)
         {
             await tx.RollbackAsync();
-            _logger.LogError(ex, "Error saving sale bill");
+            _logger.LogError(ex, "Error in SaveBill.");
+            await _cf.LogErrors(ex, nameof(SaveBill), nameof(SaleBillController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
     }
@@ -332,7 +333,8 @@ public class SaleBillController : ControllerBase
         catch (Exception ex)
         {
             await tx.RollbackAsync();
-            _logger.LogError(ex, "Error deleting sale bill {Id}", id);
+            _logger.LogError(ex, "Error in DeleteBill {Id}.", id);
+            await _cf.LogErrors(ex, nameof(DeleteBill), nameof(SaleBillController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
     }
@@ -364,7 +366,8 @@ public class SaleBillController : ControllerBase
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Error posting bill {BillId}", billId);
+                _logger.LogError(ex, "Error in PostBills {BillId}.", billId);
+                await _cf.LogErrors(ex, nameof(PostBills), nameof(SaleBillController));
                 failed.Add($"Bill #{billId} error: {ex.Message}");
             }
         }

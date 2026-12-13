@@ -130,7 +130,7 @@ export const getTransactionReport = (
   partyAccId = 0, gstType?: string, consolidate = false
 ) =>
   api.makeRequest<StockTransactionRow[]>(
-    `/StockReport/transaction?${qs({ branchId, subType, fromDate, toDate, locationId, stockGroupId, itemId, partyAccId, gstType, consolidate })}`,
+    `/api/StockReport/transaction?${qs({ branchId, subType, fromDate, toDate, locationId, stockGroupId, itemId, partyAccId, gstType, consolidate })}`,
     { method: 'GET' }
   );
 
@@ -139,7 +139,7 @@ export const getTransferReport = (
   fromLocId = 0, toLocId = 0, stockGroupId = 0, itemId = 0
 ) =>
   api.makeRequest<StockTransferRow[]>(
-    `/StockReport/transfer?${qs({ branchId, fromDate, toDate, fromLocId, toLocId, stockGroupId, itemId })}`,
+    `/api/StockReport/transfer?${qs({ branchId, fromDate, toDate, fromLocId, toLocId, stockGroupId, itemId })}`,
     { method: 'GET' }
   );
 
@@ -148,7 +148,7 @@ export const getStockGroupDetail = (
   locationId = 0, stockGroupId = 0, valuationMethod = 'WeightedAverage'
 ) =>
   api.makeRequest<StockGroupDetail[]>(
-    `/StockReport/stock-group-detail?${qs({ branchId, fromDate, toDate, locationId, stockGroupId, valuationMethod })}`,
+    `/api/StockReport/stock-group-detail?${qs({ branchId, fromDate, toDate, locationId, stockGroupId, valuationMethod })}`,
     { method: 'GET' }
   );
 
@@ -156,7 +156,7 @@ export const getItemRegister = (
   branchId: number, itemId: number, fromDate: string, toDate: string, locationId = 0
 ) =>
   api.makeRequest<StockRegisterRow[]>(
-    `/StockReport/item-register?${qs({ branchId, itemId, fromDate, toDate, locationId })}`,
+    `/api/StockReport/item-register?${qs({ branchId, itemId, fromDate, toDate, locationId })}`,
     { method: 'GET' }
   );
 
@@ -165,6 +165,6 @@ export const getTradingAccount = (
   locationId = 0, valuationMethod = 'WeightedAverage'
 ) =>
   api.makeRequest<TradingAccount>(
-    `/StockReport/trading-account?${qs({ branchId, fromDate, toDate, locationId, valuationMethod })}`,
+    `/api/StockReport/trading-account?${qs({ branchId, fromDate, toDate, locationId, valuationMethod })}`,
     { method: 'GET' }
   );

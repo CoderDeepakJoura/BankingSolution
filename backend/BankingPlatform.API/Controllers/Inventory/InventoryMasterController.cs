@@ -69,6 +69,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in CreateLocation.");
             await _cf.LogErrors(ex, nameof(CreateLocation), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -100,6 +101,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in ModifyLocation.");
             await _cf.LogErrors(ex, nameof(ModifyLocation), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -122,6 +124,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in DeleteLocation.");
             await _cf.LogErrors(ex, nameof(DeleteLocation), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -173,6 +176,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in CreateStockGroup.");
             await _cf.LogErrors(ex, nameof(CreateStockGroup), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -204,6 +208,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in ModifyStockGroup.");
             await _cf.LogErrors(ex, nameof(ModifyStockGroup), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -227,6 +232,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in DeleteStockGroup.");
             await _cf.LogErrors(ex, nameof(DeleteStockGroup), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -268,6 +274,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in CreateUnit.");
             await _cf.LogErrors(ex, nameof(CreateUnit), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -293,6 +300,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in ModifyUnit.");
             await _cf.LogErrors(ex, nameof(ModifyUnit), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -315,6 +323,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in DeleteUnit.");
             await _cf.LogErrors(ex, nameof(DeleteUnit), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -375,6 +384,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in CreateItem.");
             await _cf.LogErrors(ex, nameof(CreateItem), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -412,6 +422,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in ModifyItem.");
             await _cf.LogErrors(ex, nameof(ModifyItem), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -435,6 +446,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in DeleteItem.");
             await _cf.LogErrors(ex, nameof(DeleteItem), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
@@ -507,6 +519,7 @@ public class InventoryMasterController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in SaveOpeningStock.");
             await _cf.LogErrors(ex, nameof(SaveOpeningStock), nameof(InventoryMasterController));
             return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
         }
