@@ -15,6 +15,16 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.31",
+    date: "2026-12-13",
+    changes: [
+      { type: "fix", text: "Purchase/Sale Voucher modify: GST Input and Round Off entries no longer disappear after modifying a voucher — taxTypeId was lost during edit restore" },
+      { type: "fix", text: "CGST/SGST split: GST is now posted 50% to CGST and 50% to SGST for intrastate transactions; full amount to IGST for interstate transactions" },
+      { type: "new", text: "Tax Type master: added SGST Input/Output and IGST Input/Output account fields to support proper GST account splitting" },
+      { type: "new", text: "Sale Bill: Tax Mode (CGST+SGST / IGST) is now saved with the bill and used when posting accounting entries" },
+    ],
+  },
+  {
     version: "1.1.30",
     date: "2026-12-13",
     changes: [

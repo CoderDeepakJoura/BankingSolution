@@ -23,9 +23,21 @@ namespace BankingPlatform.API.DTO.GST
         public int InAccId { get; set; }
         public int OutAccId { get; set; }
 
+        // SGST accounts (intrastate 50/50 split)
+        public int? SgstInAccId { get; set; }
+        public int? SgstOutAccId { get; set; }
+
+        // IGST accounts (interstate full tax)
+        public int? IgstInAccId { get; set; }
+        public int? IgstOutAccId { get; set; }
+
         // Display only (populated on fetch)
         public string? InAccDisplay { get; set; }
         public string? OutAccDisplay { get; set; }
+        public string? SgstInAccDisplay { get; set; }
+        public string? SgstOutAccDisplay { get; set; }
+        public string? IgstInAccDisplay { get; set; }
+        public string? IgstOutAccDisplay { get; set; }
     }
 
     public class AccountLookupDTO

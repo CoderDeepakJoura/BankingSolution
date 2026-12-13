@@ -2841,6 +2841,13 @@ ALTER TABLE salebill ADD COLUMN IF NOT EXISTS saletype      VARCHAR(20)   NOT NU
 ALTER TABLE salebill ADD COLUMN IF NOT EXISTS cashpaid      NUMERIC(18,2) NOT NULL DEFAULT 0;
 ALTER TABLE salebill ADD COLUMN IF NOT EXISTS adjamount     NUMERIC(18,2) NOT NULL DEFAULT 0;
 ALTER TABLE salebill ADD COLUMN IF NOT EXISTS netbillamount NUMERIC(18,2) NOT NULL DEFAULT 0;
+ALTER TABLE salebill ADD COLUMN IF NOT EXISTS taxmode       VARCHAR(20)   DEFAULT 'CGST+SGST';
+
+-- taxtype: SGST and IGST account pairs for proper intrastate/interstate GL split
+ALTER TABLE taxtype ADD COLUMN IF NOT EXISTS sgstinaccid  INTEGER;
+ALTER TABLE taxtype ADD COLUMN IF NOT EXISTS sgstoutaccid INTEGER;
+ALTER TABLE taxtype ADD COLUMN IF NOT EXISTS igstinaccid  INTEGER;
+ALTER TABLE taxtype ADD COLUMN IF NOT EXISTS igstoutaccid INTEGER;
 
 -- salebilladjustment: freight, loading, discount, round-off per bill
 CREATE TABLE IF NOT EXISTS salebilladjustment (

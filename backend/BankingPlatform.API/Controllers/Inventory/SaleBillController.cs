@@ -210,6 +210,7 @@ public class SaleBillController : ControllerBase
                 adjamount   = adjAmount,
                 netbillamount = netBillAmount,
                 narration   = dto.Narration?.Trim(),
+                taxmode     = string.IsNullOrWhiteSpace(dto.TaxMode) ? "CGST+SGST" : dto.TaxMode,
                 createdat   = DateTime.Now,
             };
             await _db.salebill.AddAsync(bill);
@@ -277,15 +278,40 @@ public class SaleBillController : ControllerBase
     {
         var bill = await _db.salebill.FirstOrDefaultAsync(x => x.id == id && x.branchid == branchId);
         if (bill == null) return NotFound(new ResponseDto { Success = false, Message = "Bill not found." });
-        if (bill.isposted) return BadRequest(new ResponseDto { Success = false, Message = "Cannot delete a posted bill." });
 
-        var details = _db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId);
-        _db.salebilldetail.RemoveRange(details);
-        var adjs = _db.salebilladjustment.Where(x => x.billid == id && x.branchid == branchId);
-        _db.salebilladjustment.RemoveRange(adjs);
-        _db.salebill.Remove(bill);
-        await _db.SaveChangesAsync();
-        return Ok(new ResponseDto { Success = true, Message = "Bill deleted successfully." });
+        using var tx = await _db.Database.BeginTransactionAsync();
+        try
+        {
+            // If bill was posted, delete the linked accounting voucher and stock details
+            // (deleting stockvoucherdetail rows automatically restores available qty)
+            if (bill.isposted && bill.voucherid.HasValue)
+            {
+                int vid = bill.voucherid.Value;
+                var glEntries = _db.vouchercreditdebitdetails.Where(x => x.VoucherID == vid && x.BrId == branchId);
+                _db.vouchercreditdebitdetails.RemoveRange(glEntries);
+                var stockDetails = _db.stockvoucherdetail.Where(x => x.voucherid == vid && x.branchid == branchId);
+                _db.stockvoucherdetail.RemoveRange(stockDetails);
+                var voucher = await _db.voucher.FirstOrDefaultAsync(x => x.Id == vid && x.BrID == branchId);
+                if (voucher != null) _db.voucher.Remove(voucher);
+            }
+
+            _db.salebilldetail.RemoveRange(_db.salebilldetail.Where(x => x.billid == id && x.branchid == branchId));
+            _db.salebilladjustment.RemoveRange(_db.salebilladjustment.Where(x => x.billid == id && x.branchid == branchId));
+            _db.salebill.Remove(bill);
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+
+            string msg = bill.isposted
+                ? "Bill and its accounting voucher deleted. Stock quantity restored."
+                : "Bill deleted successfully.";
+            return Ok(new ResponseDto { Success = true, Message = msg });
+        }
+        catch (Exception ex)
+        {
+            await tx.RollbackAsync();
+            _logger.LogError(ex, "Error deleting sale bill {Id}", id);
+            return StatusCode(500, new ResponseDto { Success = false, Message = "An unexpected error occurred." });
+        }
     }
 
     // ── Post Bills ────────────────────────────────────────────────────────────
@@ -419,6 +445,7 @@ public class SaleBillController : ControllerBase
                 .ToDictionaryAsync(x => x.Id)
             : new Dictionary<int, TaxType>();
 
+        bool isIgst = (bill.taxmode ?? "CGST+SGST") == "IGST";
         var byStockAcc = new Dictionary<int, decimal>();
         var byGstAcc   = new Dictionary<int, decimal>();
         foreach (var d in details)
@@ -428,8 +455,27 @@ public class SaleBillController : ControllerBase
             int saleAccId = (grp?.salesaccid ?? 0) > 0 ? grp!.salesaccid!.Value : settings.salesaccid;
             byStockAcc[saleAccId] = byStockAcc.GetValueOrDefault(saleAccId) + d.amount;
             if (d.taxamount > 0 && d.taxtypeid.HasValue
-                && taxTypeMap.TryGetValue(d.taxtypeid.Value, out var tt) && tt.OutAccId > 0)
-                byGstAcc[tt.OutAccId] = byGstAcc.GetValueOrDefault(tt.OutAccId) + d.taxamount;
+                && taxTypeMap.TryGetValue(d.taxtypeid.Value, out var tt))
+            {
+                if (isIgst)
+                {
+                    int igstAccId = tt.IgstOutAccId ?? 0;
+                    int acc = igstAccId > 0 ? igstAccId : tt.OutAccId;
+                    if (acc > 0) byGstAcc[acc] = byGstAcc.GetValueOrDefault(acc) + d.taxamount;
+                }
+                else
+                {
+                    decimal half      = Math.Round(d.taxamount / 2, 2);
+                    decimal otherHalf = d.taxamount - half;
+                    int cgstAccId = tt.OutAccId;
+                    int sgstAccId = tt.SgstOutAccId ?? 0;
+                    if (cgstAccId > 0) byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + half;
+                    if (sgstAccId > 0)
+                        byGstAcc[sgstAccId] = byGstAcc.GetValueOrDefault(sgstAccId) + otherHalf;
+                    else if (cgstAccId > 0)
+                        byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + otherHalf;
+                }
+            }
         }
 
         foreach (var (accId, amt) in byStockAcc)

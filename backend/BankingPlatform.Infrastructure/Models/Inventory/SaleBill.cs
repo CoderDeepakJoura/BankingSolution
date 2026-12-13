@@ -46,5 +46,9 @@ public class SaleBill
     public bool isposted { get; set; } = false;
     public int? voucherid { get; set; }
     public string? narration { get; set; }
+
+    [Column(TypeName = "varchar(20)")]
+    public string? taxmode { get; set; } = "CGST+SGST";
+
     public DateTime createdat { get; set; } = DateTime.Now;
 }

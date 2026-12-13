@@ -272,6 +272,7 @@ const StockVoucher: React.FC = () => {
           itemName: itemOpt ? itemOpt.label.split(" — ").slice(1).join(" — ") : `Item #${item.itemId}`,
           locationId: item.locationId ?? 0,
           qty: String(item.qty ?? 0), rate: String(item.rate ?? 0), gstRate: String(gst),
+          taxTypeId: item.taxTypeId ?? undefined,
           taxableAmount: taxable, cgst, sgst, igst,
           totalAmount: Math.round((taxable + cgst + sgst + igst) * 100) / 100,
         };

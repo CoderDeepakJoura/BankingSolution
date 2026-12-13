@@ -3001,6 +3001,22 @@ namespace BankingPlatform.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("outaccid");
 
+                    b.Property<int?>("SgstInAccId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sgstinaccid");
+
+                    b.Property<int?>("SgstOutAccId")
+                        .HasColumnType("integer")
+                        .HasColumnName("sgstoutaccid");
+
+                    b.Property<int?>("IgstInAccId")
+                        .HasColumnType("integer")
+                        .HasColumnName("igstinaccid");
+
+                    b.Property<int?>("IgstOutAccId")
+                        .HasColumnType("integer")
+                        .HasColumnName("igstoutaccid");
+
                     b.Property<int>("SeqNo")
                         .HasColumnType("integer")
                         .HasColumnName("seqno");
@@ -3630,6 +3646,10 @@ namespace BankingPlatform.Infrastructure.Migrations
                     b.Property<string?>("narration")
                         .HasColumnType("text")
                         .HasColumnName("narration");
+
+                    b.Property<string?>("taxmode")
+                        .HasColumnType("varchar(20)")
+                        .HasColumnName("taxmode");
 
                     b.Property<DateTime>("createdat")
                         .HasColumnType("timestamp without time zone")

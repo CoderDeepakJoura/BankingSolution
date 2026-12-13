@@ -71,6 +71,10 @@ namespace BankingPlatform.API.Service.GST
             entity.SeqNo = dto.SeqNo;
             entity.InAccId = dto.InAccId;
             entity.OutAccId = dto.OutAccId;
+            entity.SgstInAccId = dto.SgstInAccId > 0 ? dto.SgstInAccId : null;
+            entity.SgstOutAccId = dto.SgstOutAccId > 0 ? dto.SgstOutAccId : null;
+            entity.IgstInAccId = dto.IgstInAccId > 0 ? dto.IgstInAccId : null;
+            entity.IgstOutAccId = dto.IgstOutAccId > 0 ? dto.IgstOutAccId : null;
 
             await _context.SaveChangesAsync();
             return "success";
@@ -138,7 +142,8 @@ namespace BankingPlatform.API.Service.GST
 
         private async Task EnrichDisplayAsync(List<TaxTypeDTO> dtos, int branchId)
         {
-            var accIds = dtos.SelectMany(d => new[] { d.InAccId, d.OutAccId }).Distinct().Where(x => x > 0).ToList();
+            var accIds = dtos.SelectMany(d => new[] { d.InAccId, d.OutAccId, d.SgstInAccId ?? 0, d.SgstOutAccId ?? 0, d.IgstInAccId ?? 0, d.IgstOutAccId ?? 0 })
+                .Distinct().Where(x => x > 0).ToList();
             if (accIds.Count == 0) return;
 
             var accounts = await _context.accountmaster.AsNoTracking()
@@ -151,6 +156,10 @@ namespace BankingPlatform.API.Service.GST
             {
                 if (map.TryGetValue(dto.InAccId, out var inDisp)) dto.InAccDisplay = inDisp;
                 if (map.TryGetValue(dto.OutAccId, out var outDisp)) dto.OutAccDisplay = outDisp;
+                if (dto.SgstInAccId > 0 && map.TryGetValue(dto.SgstInAccId.Value, out var si)) dto.SgstInAccDisplay = si;
+                if (dto.SgstOutAccId > 0 && map.TryGetValue(dto.SgstOutAccId.Value, out var so)) dto.SgstOutAccDisplay = so;
+                if (dto.IgstInAccId > 0 && map.TryGetValue(dto.IgstInAccId.Value, out var ii)) dto.IgstInAccDisplay = ii;
+                if (dto.IgstOutAccId > 0 && map.TryGetValue(dto.IgstOutAccId.Value, out var io)) dto.IgstOutAccDisplay = io;
             }
         }
 
@@ -166,6 +175,10 @@ namespace BankingPlatform.API.Service.GST
             SeqNo = dto.SeqNo,
             InAccId = dto.InAccId,
             OutAccId = dto.OutAccId,
+            SgstInAccId = dto.SgstInAccId > 0 ? dto.SgstInAccId : null,
+            SgstOutAccId = dto.SgstOutAccId > 0 ? dto.SgstOutAccId : null,
+            IgstInAccId = dto.IgstInAccId > 0 ? dto.IgstInAccId : null,
+            IgstOutAccId = dto.IgstOutAccId > 0 ? dto.IgstOutAccId : null,
         };
 
         private static TaxTypeDTO MapToDTO(TaxType e) => new()
@@ -181,6 +194,10 @@ namespace BankingPlatform.API.Service.GST
             SeqNo = e.SeqNo,
             InAccId = e.InAccId,
             OutAccId = e.OutAccId,
+            SgstInAccId = e.SgstInAccId,
+            SgstOutAccId = e.SgstOutAccId,
+            IgstInAccId = e.IgstInAccId,
+            IgstOutAccId = e.IgstOutAccId,
         };
     }
 }

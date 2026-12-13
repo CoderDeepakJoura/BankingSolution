@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import DashboardLayout from "../../Common/Layout";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
-import { ArrowLeft, Receipt, Save, RotateCcw, PlusCircle, Trash2, PlusSquare, Printer } from "lucide-react";
+import { ArrowLeft, Receipt, Save, RotateCcw, PlusCircle, Trash2, PlusSquare, Printer, AlertTriangle } from "lucide-react";
 import { useSelector } from "react-redux";
 import { RootState } from "../../redux";
 import Select from "react-select";
@@ -105,6 +105,7 @@ const SaleBill: React.FC = () => {
   const [loading, setLoading]             = useState(true);
   const [recentBills, setRecentBills]     = useState<inventoryApi.SaleBillSummary[]>([]);
   const [reprinting, setReprinting]       = useState<number | null>(null); // billId being reprinted
+  const [deletingBill, setDeletingBill]   = useState<number | null>(null); // billId being deleted
 
   // ── Item entry fields ─────────────────────────────────────────────────────
   const [entryGroupId, setEntryGroupId]       = useState(0);
@@ -199,6 +200,30 @@ const SaleBill: React.FC = () => {
     load();
   }, [branchId]);
 
+  const handleDeleteBill = async (bill: inventoryApi.SaleBillSummary) => {
+    const isPosted = bill.isposted;
+    const { isConfirmed } = await Swal.fire({
+      icon: isPosted ? "warning" : "question",
+      title: `Delete Bill #${bill.billno}?`,
+      html: isPosted
+        ? `<p>This bill has been <strong>posted</strong> to accounting.</p><p class="mt-2 text-sm text-orange-700">Deleting it will also <strong>delete the linked accounting voucher</strong> and <strong>restore stock quantity</strong> to the original location.</p>`
+        : `<p>Delete Sale Bill <strong>#${bill.billno}</strong>?</p><p class="mt-2 text-sm text-gray-500">This action cannot be undone.</p>`,
+      confirmButtonText: "Yes, Delete",
+      cancelButtonText: "Cancel",
+      showCancelButton: true,
+      confirmButtonColor: "#ef4444",
+    });
+    if (!isConfirmed) return;
+    setDeletingBill(bill.id);
+    try {
+      const res = await inventoryApi.deleteSaleBill(bill.id, branchId);
+      await Swal.fire({ icon: "success", title: "Deleted!", text: (res as any).message || "Bill deleted.", confirmButtonColor: "#3B82F6" });
+      refreshRecentBills();
+    } catch (err: any) {
+      Swal.fire({ icon: "error", title: "Error!", text: err.message || "Failed to delete bill." });
+    } finally { setDeletingBill(null); }
+  };
+
   const refreshRecentBills = async () => {
     try {
       const res = await inventoryApi.listSaleBills(branchId);
@@ -255,6 +280,14 @@ const SaleBill: React.FC = () => {
     if (!entryItemId) { Swal.fire("Validation", "Select an item.", "warning"); return; }
     if (!qty || qty <= 0) { Swal.fire("Validation", "Enter valid quantity.", "warning"); return; }
     if (!rate || rate < 0) { Swal.fire("Validation", "Enter valid rate.", "warning"); return; }
+    if (entryQtyInHand !== null) {
+      const alreadyStagedQty = stagedItems.filter(i => i.itemId === entryItemId).reduce((s, i) => s + i.qty, 0);
+      if (qty + alreadyStagedQty > entryQtyInHand) {
+        const available = entryQtyInHand - alreadyStagedQty;
+        Swal.fire("Insufficient Stock", `Available quantity: ${available.toLocaleString("en-IN")}. You are trying to sell ${qty.toLocaleString("en-IN")}.`, "warning");
+        return;
+      }
+    }
     const amount = Math.round(qty * rate * 100) / 100;
     const tax    = allowGst ? calcTax(amount, entryGstRate, taxMode) : { cgst: 0, sgst: 0, igst: 0 };
     const item   = allItems.find(i => i.value === entryItemId)!;
@@ -595,6 +628,7 @@ const SaleBill: React.FC = () => {
       Narration: narration || null,
       Gstin: partyGstin || null,
       SaleBillNo: saleBillNo || null,
+      TaxMode: taxMode === "IGST" ? "IGST" : "CGST+SGST",
       SaleType: saleType,
       CashPaid: saleType === "FullCash" ? netBill
               : saleType === "FullCredit" ? 0
@@ -1081,6 +1115,7 @@ const SaleBill: React.FC = () => {
                         <th className="px-3 py-2 text-left font-semibold text-gray-600 border border-gray-200">Date</th>
                         <th className="px-3 py-2 text-left font-semibold text-gray-600 border border-gray-200">Customer</th>
                         <th className="px-3 py-2 text-right font-semibold text-gray-600 border border-gray-200">Net Amount</th>
+                        <th className="px-3 py-2 text-center font-semibold text-gray-600 border border-gray-200">Status</th>
                         <th className="px-3 py-2 text-center font-semibold text-gray-600 border border-gray-200">Action</th>
                       </tr>
                     </thead>
@@ -1098,14 +1133,30 @@ const SaleBill: React.FC = () => {
                             ₹{fmt(bill.netbillamount || bill.totalamount)}
                           </td>
                           <td className="px-3 py-2 border border-gray-200 text-center">
-                            <button
-                              onClick={() => reprintBill(bill.id)}
-                              disabled={reprinting === bill.id}
-                              className="inline-flex items-center gap-1 px-3 py-1 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-all disabled:opacity-50">
-                              {reprinting === bill.id
-                                ? <><div className="w-3 h-3 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" /> Printing…</>
-                                : <><Printer className="w-3 h-3" /> Reprint</>}
-                            </button>
+                            {bill.isposted
+                              ? <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold text-green-700 bg-green-100 rounded-full">Posted</span>
+                              : <span className="inline-flex items-center gap-1 px-2 py-0.5 text-xs font-semibold text-amber-700 bg-amber-100 rounded-full">Pending</span>}
+                          </td>
+                          <td className="px-3 py-2 border border-gray-200 text-center">
+                            <div className="flex items-center justify-center gap-2">
+                              <button
+                                onClick={() => reprintBill(bill.id)}
+                                disabled={reprinting === bill.id}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-md transition-all disabled:opacity-50">
+                                {reprinting === bill.id
+                                  ? <div className="w-3 h-3 border-2 border-teal-600 border-t-transparent rounded-full animate-spin" />
+                                  : <Printer className="w-3 h-3" />}
+                              </button>
+                              <button
+                                onClick={() => handleDeleteBill(bill)}
+                                disabled={deletingBill === bill.id}
+                                title={bill.isposted ? "Delete bill & restore stock" : "Delete bill"}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-red-600 bg-red-50 hover:bg-red-100 border border-red-200 rounded-md transition-all disabled:opacity-50">
+                                {deletingBill === bill.id
+                                  ? <div className="w-3 h-3 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
+                                  : bill.isposted ? <AlertTriangle className="w-3 h-3" /> : <Trash2 className="w-3 h-3" />}
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

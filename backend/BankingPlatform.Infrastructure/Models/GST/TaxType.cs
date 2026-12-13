@@ -45,5 +45,19 @@ namespace BankingPlatform.Infrastructure.Models.GST
 
         [Column("outaccid")]
         public int OutAccId { get; set; }
+
+        // SGST accounts (intrastate — used alongside InAccId/OutAccId for 50/50 split)
+        [Column("sgstinaccid")]
+        public int? SgstInAccId { get; set; }
+
+        [Column("sgstoutaccid")]
+        public int? SgstOutAccId { get; set; }
+
+        // IGST accounts (interstate — full tax to single account)
+        [Column("igstinaccid")]
+        public int? IgstInAccId { get; set; }
+
+        [Column("igstoutaccid")]
+        public int? IgstOutAccId { get; set; }
     }
 }

@@ -160,9 +160,12 @@ public class StockVoucherService
     /// </summary>
     private async Task<List<(int AccId, string EntryType, decimal Amount)>> BuildGSTSplitGLLinesAsync(
         int branchId, int subType, StockAccountSettings settings, int partyAccId,
-        IEnumerable<(int ItemId, decimal TaxableAmt, decimal TaxAmt, int? TaxTypeId)> items)
+        IEnumerable<(int ItemId, decimal TaxableAmt, decimal TaxAmt, int? TaxTypeId)> items,
+        string taxMode = "CGST+SGST")
     {
         var list = items.ToList();
+        bool isIgst = taxMode == "IGST";
+        bool isPurchase = subType == (int)Enums.VoucherSubType.StockPurchase;
 
         var ids = list.Select(x => x.ItemId).Distinct().ToList();
         var itemGroupMap = await _db.itemmaster.AsNoTracking()
@@ -199,9 +202,26 @@ public class StockVoucherService
             if (tax > 0 && taxTypeId.HasValue && taxTypeId.Value > 0
                 && taxTypeMap.TryGetValue(taxTypeId.Value, out var tt))
             {
-                int gstAccId = subType == (int)Enums.VoucherSubType.StockPurchase ? tt.InAccId : tt.OutAccId;
-                if (gstAccId > 0)
-                    byGstAcc[gstAccId] = byGstAcc.GetValueOrDefault(gstAccId) + tax;
+                if (isIgst)
+                {
+                    int igstAccId = isPurchase ? (tt.IgstInAccId ?? 0) : (tt.IgstOutAccId ?? 0);
+                    int fallback  = isPurchase ? tt.InAccId : tt.OutAccId;
+                    int acc = igstAccId > 0 ? igstAccId : fallback;
+                    if (acc > 0) byGstAcc[acc] = byGstAcc.GetValueOrDefault(acc) + tax;
+                }
+                else
+                {
+                    // CGST + SGST: half each
+                    decimal half      = Math.Round(tax / 2, 2);
+                    decimal otherHalf = tax - half;
+                    int cgstAccId = isPurchase ? tt.InAccId : tt.OutAccId;
+                    int sgstAccId = (isPurchase ? tt.SgstInAccId : tt.SgstOutAccId) ?? 0;
+                    if (cgstAccId > 0) byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + half;
+                    if (sgstAccId > 0)
+                        byGstAcc[sgstAccId] = byGstAcc.GetValueOrDefault(sgstAccId) + otherHalf;
+                    else if (cgstAccId > 0)
+                        byGstAcc[cgstAccId] = byGstAcc.GetValueOrDefault(cgstAccId) + otherHalf;
+                }
             }
         }
 
@@ -331,7 +351,7 @@ public class StockVoucherService
             if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale)
             {
                 var splitItems = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; decimal t = Math.Round(a * i.TaxPercent / 100, 2); return (i.ItemId, a, t, i.TaxTypeId); });
-                glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems);
+                glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems, dto.TaxMode);
 
                 // Adjust party line for OtherAccounts (round-off, freight, discount)
                 if (dto.OtherAccounts.Count > 0)
@@ -547,7 +567,7 @@ public class StockVoucherService
             if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale)
             {
                 var splitItems = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; decimal t = Math.Round(a * i.TaxPercent / 100, 2); return (i.ItemId, a, t, i.TaxTypeId); });
-                glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems);
+                glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems, dto.TaxMode);
 
                 if (dto.OtherAccounts.Count > 0)
                 {

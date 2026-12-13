@@ -14,6 +14,7 @@ public class StockVoucherSaveDTO
     public int VoucherSubType { get; set; }  // 64–70 from Enums.VoucherSubType
     public int PartyAccId { get; set; }      // Cash/Supplier/Debtor GL account (0 for Issue/Adjustment)
     public string? Narration { get; set; }
+    public string TaxMode { get; set; } = "CGST+SGST"; // "CGST+SGST" or "IGST"
     public List<StockVoucherItemDTO> Items { get; set; } = new();
     public List<StockVoucherOtherAccDTO> OtherAccounts { get; set; } = new();
 }
@@ -148,6 +149,7 @@ public class SaleBillSaveDTO
     public string? ShippingAddress { get; set; }
     public string? Gstin { get; set; }
     public string? SaleBillNo { get; set; }
+    public string TaxMode { get; set; } = "CGST+SGST"; // "CGST+SGST" or "IGST"
 
     // FullCash | FullCredit | Split
     public string SaleType { get; set; } = "FullCash";

@@ -36,6 +36,10 @@ const makeInitial = (branchId: number): TaxTypeDTO => ({
   seqNo: 1,
   inAccId: 0,
   outAccId: 0,
+  sgstInAccId: 0,
+  sgstOutAccId: 0,
+  igstInAccId: 0,
+  igstOutAccId: 0,
 });
 
 const TaxTypeMaster: React.FC = () => {
@@ -240,7 +244,8 @@ const TaxTypeMaster: React.FC = () => {
                 {/* In Account */}
                 <div className="lg:col-span-2">
                   <label className="block text-sm font-semibold text-gray-700 mb-1">
-                    In Account <span className="text-red-500">*</span>
+                    CGST Input Account <span className="text-red-500">*</span>
+                    <span className="text-xs font-normal text-gray-400 ml-1">(intrastate purchase)</span>
                   </label>
                   <select
                     value={data.inAccId || 0}
@@ -259,7 +264,8 @@ const TaxTypeMaster: React.FC = () => {
                 {/* Out Account */}
                 <div className="lg:col-span-2">
                   <label className="block text-sm font-semibold text-gray-700 mb-1">
-                    Out Account <span className="text-red-500">*</span>
+                    CGST Output Account <span className="text-red-500">*</span>
+                    <span className="text-xs font-normal text-gray-400 ml-1">(intrastate sale)</span>
                   </label>
                   <select
                     value={data.outAccId || 0}
@@ -267,6 +273,89 @@ const TaxTypeMaster: React.FC = () => {
                     className={sel}
                   >
                     <option value={0}>-- Select Account --</option>
+                    {accounts.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.accountNumber} - {a.accountName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* CGST In Account label update */}
+                {/* (In Account label already shows as "In Account"; update it contextually) */}
+
+                {/* SGST In Account */}
+                <div className="lg:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    SGST Input Account
+                    <span className="text-xs font-normal text-gray-400 ml-1">(intrastate purchase — half GST split)</span>
+                  </label>
+                  <select
+                    value={data.sgstInAccId || 0}
+                    onChange={e => set("sgstInAccId", Number(e.target.value))}
+                    className={sel}
+                  >
+                    <option value={0}>-- Not Set --</option>
+                    {accounts.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.accountNumber} - {a.accountName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* SGST Out Account */}
+                <div className="lg:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    SGST Output Account
+                    <span className="text-xs font-normal text-gray-400 ml-1">(intrastate sale — half GST split)</span>
+                  </label>
+                  <select
+                    value={data.sgstOutAccId || 0}
+                    onChange={e => set("sgstOutAccId", Number(e.target.value))}
+                    className={sel}
+                  >
+                    <option value={0}>-- Not Set --</option>
+                    {accounts.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.accountNumber} - {a.accountName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* IGST In Account */}
+                <div className="lg:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    IGST Input Account
+                    <span className="text-xs font-normal text-gray-400 ml-1">(interstate purchase — full GST)</span>
+                  </label>
+                  <select
+                    value={data.igstInAccId || 0}
+                    onChange={e => set("igstInAccId", Number(e.target.value))}
+                    className={sel}
+                  >
+                    <option value={0}>-- Not Set --</option>
+                    {accounts.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.accountNumber} - {a.accountName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* IGST Out Account */}
+                <div className="lg:col-span-2">
+                  <label className="block text-sm font-semibold text-gray-700 mb-1">
+                    IGST Output Account
+                    <span className="text-xs font-normal text-gray-400 ml-1">(interstate sale — full GST)</span>
+                  </label>
+                  <select
+                    value={data.igstOutAccId || 0}
+                    onChange={e => set("igstOutAccId", Number(e.target.value))}
+                    className={sel}
+                  >
+                    <option value={0}>-- Not Set --</option>
                     {accounts.map(a => (
                       <option key={a.id} value={a.id}>
                         {a.accountNumber} - {a.accountName}

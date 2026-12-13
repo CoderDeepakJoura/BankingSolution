@@ -12,8 +12,16 @@ export interface TaxTypeDTO {
   seqNo: number;
   inAccId: number;
   outAccId: number;
+  sgstInAccId?: number;
+  sgstOutAccId?: number;
+  igstInAccId?: number;
+  igstOutAccId?: number;
   inAccDisplay?: string;
   outAccDisplay?: string;
+  sgstInAccDisplay?: string;
+  sgstOutAccDisplay?: string;
+  igstInAccDisplay?: string;
+  igstOutAccDisplay?: string;
 }
 
 export interface AccountLookupDTO {
