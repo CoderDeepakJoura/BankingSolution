@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.35",
+    date: "2026-12-13",
+    changes: [
+      { type: "improvement", text: "Sale Return & Purchase Return: location-filtered original bills, stock adjustment in selected return location, CGST/SGST auto-calculation in item tables" },
+    ],
+  },
+  {
     version: "1.1.34",
     date: "2026-12-13",
     changes: [

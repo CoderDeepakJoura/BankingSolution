@@ -170,17 +170,17 @@ export const getStockBalanceByLocation = (branchId: number, locationId: number) 
 export const getAvailableQty = (branchId: number, itemId: number, locationId: number) =>
   api.makeRequest<{ availableQty: number }>(`/StockVoucher/available_qty/${branchId}/${itemId}/${locationId}`, { method: 'GET' });
 
-export const getPurchaseBills = (branchId: number) =>
-  api.makeRequest<StockBillSummary[]>(`/StockVoucher/purchase_bills/${branchId}`, { method: 'GET' });
+export const getPurchaseBills = (branchId: number, locationId = 0) =>
+  api.makeRequest<StockBillSummary[]>(`/StockVoucher/purchase_bills/${branchId}${locationId > 0 ? `?locationId=${locationId}` : ''}`, { method: 'GET' });
 
-export const getPurchaseBillDetails = (voucherId: number, branchId: number) =>
-  api.makeRequest<StockBillDetail[]>(`/StockVoucher/purchase_bill_details/${voucherId}/${branchId}`, { method: 'GET' });
+export const getPurchaseBillDetails = (voucherId: number, branchId: number, locationId = 0) =>
+  api.makeRequest<StockBillDetail[]>(`/StockVoucher/purchase_bill_details/${voucherId}/${branchId}${locationId > 0 ? `?locationId=${locationId}` : ''}`, { method: 'GET' });
 
-export const getSaleBills = (branchId: number) =>
-  api.makeRequest<StockBillSummary[]>(`/StockVoucher/sale_bills/${branchId}`, { method: 'GET' });
+export const getSaleBills = (branchId: number, locationId = 0) =>
+  api.makeRequest<StockBillSummary[]>(`/StockVoucher/sale_bills/${branchId}${locationId > 0 ? `?locationId=${locationId}` : ''}`, { method: 'GET' });
 
-export const getSaleBillDetails = (voucherId: number, branchId: number) =>
-  api.makeRequest<StockBillDetail[]>(`/StockVoucher/sale_bill_details/${voucherId}/${branchId}`, { method: 'GET' });
+export const getSaleBillDetails = (voucherId: number, branchId: number, locationId = 0) =>
+  api.makeRequest<StockBillDetail[]>(`/StockVoucher/sale_bill_details/${voucherId}/${branchId}${locationId > 0 ? `?locationId=${locationId}` : ''}`, { method: 'GET' });
 
 export const getNextItemCode = (branchId: number) =>
   api.makeRequest<{ code: string }>(`/InventoryMaster/next_item_code/${branchId}`, { method: 'GET' });

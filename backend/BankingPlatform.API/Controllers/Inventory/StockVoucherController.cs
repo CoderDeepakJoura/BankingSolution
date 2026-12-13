@@ -126,32 +126,32 @@ public class StockVoucherController : ControllerBase
     // ── Purchase Bills (for Purchase Return) ─────────────────────────────────
 
     [HttpGet("purchase_bills/{branchId}")]
-    public async Task<IActionResult> GetPurchaseBills(int branchId)
+    public async Task<IActionResult> GetPurchaseBills(int branchId, [FromQuery] int locationId = 0)
     {
-        var items = await _svc.GetPurchaseBillsAsync(branchId);
+        var items = await _svc.GetPurchaseBillsAsync(branchId, locationId);
         return Ok(new { Success = true, Data = items });
     }
 
     [HttpGet("purchase_bill_details/{voucherId}/{branchId}")]
-    public async Task<IActionResult> GetPurchaseBillDetails(int voucherId, int branchId)
+    public async Task<IActionResult> GetPurchaseBillDetails(int voucherId, int branchId, [FromQuery] int locationId = 0)
     {
-        var items = await _svc.GetPurchaseBillDetailsAsync(voucherId, branchId);
+        var items = await _svc.GetPurchaseBillDetailsAsync(voucherId, branchId, locationId);
         return Ok(new { Success = true, Data = items });
     }
 
     // ── Sale Bills (for Sale Return) ──────────────────────────────────────────
 
     [HttpGet("sale_bills/{branchId}")]
-    public async Task<IActionResult> GetSaleBills(int branchId)
+    public async Task<IActionResult> GetSaleBills(int branchId, [FromQuery] int locationId = 0)
     {
-        var items = await _svc.GetSaleBillsAsync(branchId);
+        var items = await _svc.GetSaleBillsAsync(branchId, locationId);
         return Ok(new { Success = true, Data = items });
     }
 
     [HttpGet("sale_bill_details/{voucherId}/{branchId}")]
-    public async Task<IActionResult> GetSaleBillDetails(int voucherId, int branchId)
+    public async Task<IActionResult> GetSaleBillDetails(int voucherId, int branchId, [FromQuery] int locationId = 0)
     {
-        var items = await _svc.GetSaleBillDetailsAsync(voucherId, branchId);
+        var items = await _svc.GetSaleBillDetailsAsync(voucherId, branchId, locationId);
         return Ok(new { Success = true, Data = items });
     }
 }

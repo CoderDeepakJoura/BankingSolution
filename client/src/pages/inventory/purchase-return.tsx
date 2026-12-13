@@ -89,7 +89,7 @@ const PurchaseReturn: React.FC = () => {
     if (!supplierId) { setBills([]); return; }
     setBillsLoading(true);
     try {
-      const res = await inventoryApi.getPurchaseBills(branchId);
+      const res = await inventoryApi.getPurchaseBills(branchId, confirmedLocId);
       const all: inventoryApi.StockBillSummary[] = (res as any).data || res as any;
       setBills(all.map(b => ({
         value: b.voucherId,
@@ -103,7 +103,7 @@ const PurchaseReturn: React.FC = () => {
     if (!voucherId) { setReturnRows([]); return; }
     setItemsLoading(true);
     try {
-      const res = await inventoryApi.getPurchaseBillDetails(voucherId, branchId);
+      const res = await inventoryApi.getPurchaseBillDetails(voucherId, branchId, confirmedLocId);
       const details: inventoryApi.StockBillDetail[] = (res as any).data || res as any;
       setReturnRows(details.map(d => ({
         itemId: d.itemId, itemName: d.itemName,
@@ -164,7 +164,7 @@ const PurchaseReturn: React.FC = () => {
       OriginalVoucherId: selectedBillId,
       LocationId: confirmedLocId || null,
       Items: stagedItems.map(r => ({
-        ItemId: r.itemId, LocationId: r.locationId || confirmedLocId || null,
+        ItemId: r.itemId, LocationId: confirmedLocId || null,
         Qty: parseFloat(r.returnQty), Rate: r.rate,
         TaxTypeId: r.taxTypeId ?? null, TaxPercent: r.taxPercent,
       })),
@@ -296,7 +296,9 @@ const PurchaseReturn: React.FC = () => {
                     <table className="w-full text-xs border-collapse">
                       <thead className="bg-gray-50">
                         <tr>
-                          {["SELECT", "ITEM", "LOCATION", "ORIG QTY", "RETURNED", "AVAILABLE", "RETURN QTY", "RATE", ...(allowGst ? ["GST%"] : []), "RETURN VALUE"].map(h => (
+                          {["SELECT", "ITEM", "LOCATION", "ORIG QTY", "RETURNED", "AVAILABLE", "RETURN QTY", "RATE",
+                            ...(allowGst ? (taxMode === "IGST" ? ["GST%", "IGST AMT"] : ["GST%", "CGST AMT", "SGST AMT"]) : []),
+                            "TAXABLE AMT", "NET AMT"].map(h => (
                             <th key={h} className="px-3 py-2.5 text-left font-semibold text-gray-600 border-b border-gray-200 whitespace-nowrap">{h}</th>
                           ))}
                         </tr>
@@ -305,7 +307,10 @@ const PurchaseReturn: React.FC = () => {
                         {returnRows.map((r, i) => {
                           const disabled = r.returnableQty <= 0;
                           const qty = parseFloat(r.returnQty) || 0;
-                          const val = qty * r.rate;
+                          const taxable = qty * r.rate;
+                          const totalTax = Math.round(taxable * r.taxPercent / 100 * 100) / 100;
+                          const cgst = Math.round(totalTax / 2 * 100) / 100;
+                          const sgst = Math.round((totalTax - cgst) * 100) / 100;
                           return (
                             <tr key={i} className={`transition-colors ${r.selected ? "bg-orange-50" : "hover:bg-gray-50"} ${disabled ? "opacity-40" : ""}`}>
                               <td className="px-3 py-2.5 border-b border-gray-100">
@@ -325,7 +330,11 @@ const PurchaseReturn: React.FC = () => {
                               </td>
                               <td className="px-3 py-2.5 text-right font-mono border-b border-gray-100">₹{fmt(r.rate)}</td>
                               {allowGst && <td className="px-3 py-2.5 text-right border-b border-gray-100">{r.taxPercent}%</td>}
-                              <td className="px-3 py-2.5 text-right font-mono font-semibold text-gray-800 border-b border-gray-100">{qty > 0 ? `₹${fmt(val)}` : "—"}</td>
+                              {allowGst && taxMode === "IGST" && <td className="px-3 py-2.5 text-right font-mono text-blue-600 border-b border-gray-100">{qty > 0 ? `₹${fmt(totalTax)}` : "—"}</td>}
+                              {allowGst && taxMode !== "IGST" && <td className="px-3 py-2.5 text-right font-mono text-blue-600 border-b border-gray-100">{qty > 0 ? `₹${fmt(cgst)}` : "—"}</td>}
+                              {allowGst && taxMode !== "IGST" && <td className="px-3 py-2.5 text-right font-mono text-blue-600 border-b border-gray-100">{qty > 0 ? `₹${fmt(sgst)}` : "—"}</td>}
+                              <td className="px-3 py-2.5 text-right font-mono border-b border-gray-100">{qty > 0 ? `₹${fmt(taxable)}` : "—"}</td>
+                              <td className="px-3 py-2.5 text-right font-mono font-semibold text-gray-800 border-b border-gray-100">{qty > 0 ? `₹${fmt(taxable + (allowGst ? totalTax : 0))}` : "—"}</td>
                             </tr>
                           );
                         })}
@@ -349,32 +358,50 @@ const PurchaseReturn: React.FC = () => {
               <div className="bg-gradient-to-r from-gray-600 to-gray-700 px-5 py-3 flex items-center justify-between">
                 <h2 className="text-sm font-bold text-white uppercase tracking-wider">Return Summary ({stagedItems.length} items)</h2>
                 <span className="text-sm font-mono text-white/80">
-                  Total: ₹{fmt(stagedItems.reduce((s, r) => s + (parseFloat(r.returnQty) || 0) * r.rate, 0))}
+                  Net Total: ₹{fmt(stagedItems.reduce((s, r) => {
+                    const qty = parseFloat(r.returnQty) || 0;
+                    const taxable = qty * r.rate;
+                    const tax = allowGst ? Math.round(taxable * r.taxPercent / 100 * 100) / 100 : 0;
+                    return s + taxable + tax;
+                  }, 0))}
                 </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs border-collapse">
                   <thead className="bg-gray-50">
                     <tr>
-                      {["ITEM", "LOCATION", "RETURN QTY", "RATE", ...(allowGst ? ["GST%"] : []), "VALUE", ""].map(h => (
+                      {["ITEM", "LOCATION", "QTY", "RATE",
+                        ...(allowGst ? (taxMode === "IGST" ? ["GST%", "IGST AMT"] : ["GST%", "CGST AMT", "SGST AMT"]) : []),
+                        "TAXABLE", "NET AMT", ""].map(h => (
                         <th key={h} className="px-3 py-2.5 text-left font-semibold text-gray-600 border-b border-gray-200">{h}</th>
                       ))}
                     </tr>
                   </thead>
                   <tbody>
-                    {stagedItems.map((r, i) => (
-                      <tr key={i} className="hover:bg-gray-50">
-                        <td className="px-3 py-2.5 font-medium text-gray-800 border-b border-gray-100">{r.itemName}</td>
-                        <td className="px-3 py-2.5 text-gray-600 border-b border-gray-100">{r.locationName || "—"}</td>
-                        <td className="px-3 py-2.5 text-right font-mono font-semibold text-orange-700 border-b border-gray-100">{r.returnQty}</td>
-                        <td className="px-3 py-2.5 text-right font-mono border-b border-gray-100">₹{fmt(r.rate)}</td>
-                        {allowGst && <td className="px-3 py-2.5 text-right border-b border-gray-100">{r.taxPercent}%</td>}
-                        <td className="px-3 py-2.5 text-right font-mono font-bold border-b border-gray-100">₹{fmt((parseFloat(r.returnQty) || 0) * r.rate)}</td>
-                        <td className="px-3 py-2.5 border-b border-gray-100">
-                          <button onClick={() => removeStaged(i)} className="text-red-400 hover:text-red-600"><Undo2 className="w-3.5 h-3.5" /></button>
-                        </td>
-                      </tr>
-                    ))}
+                    {stagedItems.map((r, i) => {
+                      const qty = parseFloat(r.returnQty) || 0;
+                      const taxable = qty * r.rate;
+                      const totalTax = Math.round(taxable * r.taxPercent / 100 * 100) / 100;
+                      const cgst = Math.round(totalTax / 2 * 100) / 100;
+                      const sgst = Math.round((totalTax - cgst) * 100) / 100;
+                      return (
+                        <tr key={i} className="hover:bg-gray-50">
+                          <td className="px-3 py-2.5 font-medium text-gray-800 border-b border-gray-100">{r.itemName}</td>
+                          <td className="px-3 py-2.5 text-gray-600 border-b border-gray-100">{r.locationName || "—"}</td>
+                          <td className="px-3 py-2.5 text-right font-mono font-semibold text-orange-700 border-b border-gray-100">{r.returnQty}</td>
+                          <td className="px-3 py-2.5 text-right font-mono border-b border-gray-100">₹{fmt(r.rate)}</td>
+                          {allowGst && <td className="px-3 py-2.5 text-right border-b border-gray-100">{r.taxPercent}%</td>}
+                          {allowGst && taxMode === "IGST" && <td className="px-3 py-2.5 text-right font-mono text-blue-600 border-b border-gray-100">₹{fmt(totalTax)}</td>}
+                          {allowGst && taxMode !== "IGST" && <td className="px-3 py-2.5 text-right font-mono text-blue-600 border-b border-gray-100">₹{fmt(cgst)}</td>}
+                          {allowGst && taxMode !== "IGST" && <td className="px-3 py-2.5 text-right font-mono text-blue-600 border-b border-gray-100">₹{fmt(sgst)}</td>}
+                          <td className="px-3 py-2.5 text-right font-mono border-b border-gray-100">₹{fmt(taxable)}</td>
+                          <td className="px-3 py-2.5 text-right font-mono font-bold border-b border-gray-100">₹{fmt(taxable + (allowGst ? totalTax : 0))}</td>
+                          <td className="px-3 py-2.5 border-b border-gray-100">
+                            <button onClick={() => removeStaged(i)} className="text-red-400 hover:text-red-600"><Undo2 className="w-3.5 h-3.5" /></button>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

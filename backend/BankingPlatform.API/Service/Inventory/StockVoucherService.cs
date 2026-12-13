@@ -824,14 +824,22 @@ public class StockVoucherService
 
     // ── Purchase Bills (for Purchase Return linking) ──────────────────────────
 
-    public async Task<List<StockBillSummaryDTO>> GetPurchaseBillsAsync(int branchId)
+    public async Task<List<StockBillSummaryDTO>> GetPurchaseBillsAsync(int branchId, int locationId = 0)
     {
-        var vouchers = await _db.voucher.AsNoTracking()
+        IQueryable<Voucher> query = _db.voucher.AsNoTracking()
             .Where(v => v.BrID == branchId
                 && v.VoucherType == (int)Enums.VoucherType.Stock
-                && v.VoucherSubType == (int)Enums.VoucherSubType.StockPurchase)
-            .OrderByDescending(v => v.VoucherDate)
-            .ToListAsync();
+                && v.VoucherSubType == (int)Enums.VoucherSubType.StockPurchase);
+
+        if (locationId > 0)
+        {
+            var voucherIds = await _db.stockvoucherdetail.AsNoTracking()
+                .Where(d => d.branchid == branchId && d.locationid == locationId)
+                .Select(d => d.voucherid).Distinct().ToListAsync();
+            query = query.Where(v => voucherIds.Contains(v.Id));
+        }
+
+        var vouchers = await query.OrderByDescending(v => v.VoucherDate).ToListAsync();
 
         var result = new List<StockBillSummaryDTO>();
         foreach (var v in vouchers)
@@ -861,19 +869,27 @@ public class StockVoucherService
         return result;
     }
 
-    public async Task<List<StockBillDetailDTO>> GetPurchaseBillDetailsAsync(int voucherId, int branchId)
-        => await GetBillDetailsAsync(voucherId, branchId, (int)Enums.VoucherSubType.StockPurchaseReturn);
+    public async Task<List<StockBillDetailDTO>> GetPurchaseBillDetailsAsync(int voucherId, int branchId, int locationId = 0)
+        => await GetBillDetailsAsync(voucherId, branchId, (int)Enums.VoucherSubType.StockPurchaseReturn, locationId);
 
     // ── Sale Bills (for Sale Return linking) ──────────────────────────────────
 
-    public async Task<List<StockBillSummaryDTO>> GetSaleBillsAsync(int branchId)
+    public async Task<List<StockBillSummaryDTO>> GetSaleBillsAsync(int branchId, int locationId = 0)
     {
-        var vouchers = await _db.voucher.AsNoTracking()
+        IQueryable<Voucher> query = _db.voucher.AsNoTracking()
             .Where(v => v.BrID == branchId
                 && v.VoucherType == (int)Enums.VoucherType.Stock
-                && v.VoucherSubType == (int)Enums.VoucherSubType.StockSale)
-            .OrderByDescending(v => v.VoucherDate)
-            .ToListAsync();
+                && v.VoucherSubType == (int)Enums.VoucherSubType.StockSale);
+
+        if (locationId > 0)
+        {
+            var voucherIds = await _db.stockvoucherdetail.AsNoTracking()
+                .Where(d => d.branchid == branchId && d.locationid == locationId)
+                .Select(d => d.voucherid).Distinct().ToListAsync();
+            query = query.Where(v => voucherIds.Contains(v.Id));
+        }
+
+        var vouchers = await query.OrderByDescending(v => v.VoucherDate).ToListAsync();
 
         var result = new List<StockBillSummaryDTO>();
         foreach (var v in vouchers)
@@ -903,14 +919,16 @@ public class StockVoucherService
         return result;
     }
 
-    public async Task<List<StockBillDetailDTO>> GetSaleBillDetailsAsync(int voucherId, int branchId)
-        => await GetBillDetailsAsync(voucherId, branchId, (int)Enums.VoucherSubType.StockSaleReturn);
+    public async Task<List<StockBillDetailDTO>> GetSaleBillDetailsAsync(int voucherId, int branchId, int locationId = 0)
+        => await GetBillDetailsAsync(voucherId, branchId, (int)Enums.VoucherSubType.StockSaleReturn, locationId);
 
-    private async Task<List<StockBillDetailDTO>> GetBillDetailsAsync(int voucherId, int branchId, int returnSubType)
+    private async Task<List<StockBillDetailDTO>> GetBillDetailsAsync(int voucherId, int branchId, int returnSubType, int locationId = 0)
     {
-        var details = await _db.stockvoucherdetail.AsNoTracking()
-            .Where(x => x.voucherid == voucherId && x.branchid == branchId)
-            .ToListAsync();
+        var detailQuery = _db.stockvoucherdetail.AsNoTracking()
+            .Where(x => x.voucherid == voucherId && x.branchid == branchId);
+        if (locationId > 0)
+            detailQuery = detailQuery.Where(x => x.locationid == locationId);
+        var details = await detailQuery.ToListAsync();
 
         var itemIds = details.Select(d => d.itemid).Distinct().ToList();
         var items = await _db.itemmaster.AsNoTracking()
