@@ -34,6 +34,8 @@ BankingPlatform/
 
 ### Backend
 - All controllers use `[Authorize]` unless explicitly public
+- All controllers use `[Route("api/[controller]")]` — never bare `[Route("[controller]")]`
+- All controllers inject `ILogger<T>` and `CommonFunctions` for error logging; every catch block calls `_logger.LogError` + `await _commonFunctions.LogErrors`
 - Services are registered in `Program.cs`; no service locator pattern
 - DateTime stored as `DateTimeKind.Unspecified` in DB (no UTC offset)
 - Composite PKs are the norm: `(id, branchid)` on almost every table
