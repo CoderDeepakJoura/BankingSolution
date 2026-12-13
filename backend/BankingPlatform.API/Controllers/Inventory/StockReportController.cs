@@ -31,7 +31,7 @@ public class StockReportController : ControllerBase
         var rows = await _svc.GetTransactionReportAsync(
             branchId, subType, fromDate, toDate,
             locationId, stockGroupId, itemId, partyAccId, gstType, consolidate);
-        return Ok(rows);
+        return Ok(new { success = true, data = rows });
     }
 
     // Report 05: Stock Transfer
@@ -47,7 +47,7 @@ public class StockReportController : ControllerBase
     {
         var rows = await _svc.GetTransferReportAsync(
             branchId, fromDate, toDate, fromLocId, toLocId, stockGroupId, itemId);
-        return Ok(rows);
+        return Ok(new { success = true, data = rows });
     }
 
     // Report 06: Stock Group Detail
@@ -62,7 +62,7 @@ public class StockReportController : ControllerBase
     {
         var result = await _svc.GetStockGroupDetailAsync(
             branchId, fromDate, toDate, locationId, stockGroupId, valuationMethod);
-        return Ok(result);
+        return Ok(new { success = true, data = result });
     }
 
     // Report 07: Item Wise Stock Register
@@ -75,7 +75,7 @@ public class StockReportController : ControllerBase
         [FromQuery] int locationId = 0)
     {
         var rows = await _svc.GetItemStockRegisterAsync(branchId, itemId, fromDate, toDate, locationId);
-        return Ok(rows);
+        return Ok(new { success = true, data = rows });
     }
 
     // Report 08: Trading Account
@@ -88,6 +88,6 @@ public class StockReportController : ControllerBase
         [FromQuery] string valuationMethod = "WeightedAverage")
     {
         var result = await _svc.GetTradingAccountAsync(branchId, fromDate, toDate, locationId, valuationMethod);
-        return Ok(result);
+        return Ok(new { success = true, data = result });
     }
 }
