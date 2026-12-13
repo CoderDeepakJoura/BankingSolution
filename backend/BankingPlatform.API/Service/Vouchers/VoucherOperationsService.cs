@@ -377,6 +377,16 @@ namespace BankingPlatform.API.Service.Vouchers
                         .Where(x => x.voucherid == voucher.Id && x.branchid == branchId);
                     _context.stockvoucherdetail.RemoveRange(svd);
                     await _context.SaveChangesAsync();
+
+                    // Unpost any sale bill that was posted via this voucher so it can be re-posted or deleted
+                    var linkedBill = await _context.salebill
+                        .FirstOrDefaultAsync(x => x.voucherid == voucher.Id && x.branchid == branchId);
+                    if (linkedBill != null)
+                    {
+                        linkedBill.isposted = false;
+                        linkedBill.voucherid = null;
+                        await _context.SaveChangesAsync();
+                    }
                 }
 
                 // VoucherCreditDebitDetails has ON DELETE CASCADE — no explicit RemoveRange needed.

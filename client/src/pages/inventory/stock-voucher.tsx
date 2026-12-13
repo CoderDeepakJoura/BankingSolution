@@ -30,7 +30,7 @@ interface StagedItem {
   stockGroupId: number; stockGroupName: string;
   itemId: number; itemName: string;
   locationId: number;
-  qty: string; rate: string; gstRate: string;
+  qty: string; rate: string; gstRate: string; taxTypeId?: number;
   taxableAmount: number; cgst: number; sgst: number; igst: number; totalAmount: number;
 }
 
@@ -129,6 +129,7 @@ const StockVoucher: React.FC = () => {
   const [entryQty, setEntryQty] = useState("");
   const [entryRate, setEntryRate] = useState("");
   const [entryGstRate, setEntryGstRate] = useState("");
+  const [entryTaxTypeId, setEntryTaxTypeId] = useState<number | null>(null);
   const [newChargeType, setNewChargeType] = useState<"+" | "-">("+");
   const [newAccId, setNewAccId] = useState(0);
   const [newAccAmount, setNewAccAmount] = useState("");
@@ -310,18 +311,19 @@ const StockVoucher: React.FC = () => {
 
   const handleEntryGroupChange = (opt: GroupOption | null) => {
     setEntryGroupId(opt?.value ?? 0);
-    setEntryItemId(0); setEntryQtyInHand(""); setEntryRate(""); setEntryGstRate("");
+    setEntryItemId(0); setEntryQtyInHand(""); setEntryRate(""); setEntryGstRate(""); setEntryTaxTypeId(null);
   };
 
   const handleEntryItemChange = (opt: ItemOption | null) => {
-    if (!opt) { setEntryItemId(0); setEntryQtyInHand(""); setEntryRate(""); setEntryGstRate(""); return; }
+    if (!opt) { setEntryItemId(0); setEntryQtyInHand(""); setEntryRate(""); setEntryGstRate(""); setEntryTaxTypeId(null); return; }
     setEntryItemId(opt.value);
     const autoRate = subType === 64 ? (opt.purchasePrice ?? 0) : (opt.salePrice ?? 0);
     if (autoRate > 0) setEntryRate(String(autoRate));
     if (opt.taxTypeId) {
       const tx = taxTypeOptions.find(t => t.value === opt.taxTypeId);
-      if (tx != null) setEntryGstRate(String(tx.rate));
-    }
+      if (tx != null) { setEntryGstRate(String(tx.rate)); setEntryTaxTypeId(opt.taxTypeId); }
+      else { setEntryGstRate(""); setEntryTaxTypeId(null); }
+    } else { setEntryGstRate(""); setEntryTaxTypeId(null); }
     fetchAvailableQty(opt.value, locationId || confirmedLocId);
   };
 
@@ -352,10 +354,10 @@ const StockVoucher: React.FC = () => {
       itemId: entryItemId,
       itemName: itemOpt ? itemOpt.label.split(" — ").slice(1).join(" — ") : `Item #${entryItemId}`,
       locationId: locationId || confirmedLocId,
-      qty: String(qty), rate: String(rate), gstRate: String(gst),
+      qty: String(qty), rate: String(rate), gstRate: String(gst), taxTypeId: entryTaxTypeId ?? undefined,
       taxableAmount: taxable, cgst, sgst, igst, totalAmount: total,
     }]);
-    setEntryGroupId(0); setEntryItemId(0); setEntryQtyInHand(""); setEntryQty(""); setEntryRate(""); setEntryGstRate("");
+    setEntryGroupId(0); setEntryItemId(0); setEntryQtyInHand(""); setEntryQty(""); setEntryRate(""); setEntryGstRate(""); setEntryTaxTypeId(null);
   };
 
   const handleAddOtherAcc = () => {
@@ -374,7 +376,7 @@ const StockVoucher: React.FC = () => {
   const handleReset = () => {
     if (isComplex) {
       setStagedItems([]); setOtherAccRows([]); setPartyAccId(0); setBillNo(""); setCashPaidNow(""); setPartyBalance(null);
-      setPaymentType("cash"); setEntryGroupId(0); setEntryItemId(0); setEntryQtyInHand(""); setEntryQty(""); setEntryRate(""); setEntryGstRate("");
+      setPaymentType("cash"); setEntryGroupId(0); setEntryItemId(0); setEntryQtyInHand(""); setEntryQty(""); setEntryRate(""); setEntryGstRate(""); setEntryTaxTypeId(null);
     } else {
       setSimpleRows([EMPTY_SIMPLE()]); setSimpleNarration("");
     }
@@ -415,7 +417,7 @@ const StockVoucher: React.FC = () => {
         OtherAccounts: otherAccRows.map(r => ({ AccId: r.accId, ChargeType: r.chargeType, Amount: parseFloat(r.amount) || 0 })),
         Items: stagedItems.map(i => ({
           ItemId: i.itemId, LocationId: i.locationId || null,
-          Qty: parseFloat(i.qty), Rate: parseFloat(i.rate) || 0, TaxTypeId: null, TaxPercent: parseFloat(i.gstRate) || 0,
+          Qty: parseFloat(i.qty), Rate: parseFloat(i.rate) || 0, TaxTypeId: i.taxTypeId ?? null, TaxPercent: parseFloat(i.gstRate) || 0,
         })),
       };
       setSaving(true);
@@ -582,7 +584,7 @@ const StockVoucher: React.FC = () => {
                           options={locations}
                           value={locations.find(l => l.value === locationId) || null}
                           onChange={o => { const id = o?.value || 0; setLocationId(id); setConfirmedLocId(id); }}
-                          isClearable placeholder="Location…"
+                          isClearable={false} placeholder="Location…" isDisabled={confirmedLocId > 0}
                           styles={SEL_BLUE} menuPortalTarget={document.body} menuPosition="fixed"
                         />
                       </div>
@@ -661,9 +663,9 @@ const StockVoucher: React.FC = () => {
                         {allowGstDeduction && (
                           <div>
                             <label className="block text-xs font-semibold text-gray-600 mb-1">GST %</label>
-                            <input type="text" inputMode="decimal" value={entryGstRate} placeholder="0"
-                              onChange={e => { if (/^\d*\.?\d*$/.test(e.target.value)) setEntryGstRate(e.target.value); }}
-                              className="w-full px-2 py-2 border-2 border-gray-200 rounded-lg focus:border-emerald-500 focus:ring-2 focus:ring-emerald-100 outline-none text-sm text-right" />
+                            <div className="w-full px-2 py-2 border-2 border-gray-100 rounded-lg bg-gray-50 text-sm text-right font-mono text-gray-600 min-h-[38px] flex items-center justify-end">
+                              {entryGstRate ? `${entryGstRate}%` : "0%"}
+                            </div>
                           </div>
                         )}
                       </div>
@@ -682,7 +684,7 @@ const StockVoucher: React.FC = () => {
 
                       <div className="mt-3 flex gap-2">
                         <button
-                          onClick={() => { setEntryGroupId(0); setEntryItemId(0); setEntryQtyInHand(""); setEntryQty(""); setEntryRate(""); setEntryGstRate(""); }}
+                          onClick={() => { setEntryGroupId(0); setEntryItemId(0); setEntryQtyInHand(""); setEntryQty(""); setEntryRate(""); setEntryGstRate(""); setEntryTaxTypeId(null); }}
                           className="px-4 py-2 text-sm font-medium text-gray-600 bg-white hover:bg-gray-50 border border-gray-300 rounded-lg transition-colors"
                         >
                           Clear
@@ -894,7 +896,15 @@ const StockVoucher: React.FC = () => {
                               <div>
                                 <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Item</label>
                                 <Select options={allItems} value={allItems.find(i => i.value === row.itemId) || null}
-                                  onChange={o => updateSimple(row.id, { itemId: o?.value || 0 })}
+                                  onChange={o => {
+                                    const patch: Partial<SimpleItemRow> = { itemId: o?.value || 0 };
+                                    if (o?.taxTypeId) {
+                                      const tx = taxTypeOptions.find(t => t.value === o.taxTypeId);
+                                      if (tx) { patch.taxTypeId = tx.value; patch.taxRate = String(tx.rate); }
+                                      else { patch.taxTypeId = 0; patch.taxRate = ""; }
+                                    } else { patch.taxTypeId = 0; patch.taxRate = ""; }
+                                    updateSimple(row.id, patch);
+                                  }}
                                   isClearable placeholder="Select item…"
                                   styles={SEL_SM} menuPortalTarget={document.body} menuPosition="fixed" />
                               </div>
@@ -902,7 +912,7 @@ const StockVoucher: React.FC = () => {
                                 <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Location</label>
                                 <Select options={locations} value={locations.find(l => l.value === row.locationId) || null}
                                   onChange={o => updateSimple(row.id, { locationId: o?.value || 0 })}
-                                  isClearable placeholder="Location…"
+                                  isClearable={false} placeholder="Location…" isDisabled={confirmedLocId > 0}
                                   styles={SEL_SM} menuPortalTarget={document.body} menuPosition="fixed" />
                               </div>
                             </div>
@@ -922,9 +932,9 @@ const StockVoucher: React.FC = () => {
                               {allowGstDeduction && (
                                 <div>
                                   <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Tax %</label>
-                                  <input type="text" inputMode="decimal" value={row.taxRate} placeholder="0"
-                                    onChange={e => { if (/^\d*\.?\d*$/.test(e.target.value)) updateSimple(row.id, { taxRate: e.target.value }); }}
-                                    className="w-full text-right border-2 border-gray-200 rounded-lg px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-200 focus:border-blue-400" />
+                                  <div className="w-full text-right border-2 border-gray-100 rounded-lg px-2 py-2 text-sm bg-gray-50 font-mono text-gray-600 min-h-[38px] flex items-center justify-end">
+                                    {row.taxRate ? `${row.taxRate}%` : "0%"}
+                                  </div>
                                 </div>
                               )}
                               <div>

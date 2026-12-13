@@ -867,9 +867,9 @@ const SaleBill: React.FC = () => {
                     {allowGst && (
                       <>
                         <label className="block text-xs font-semibold text-gray-600 mb-1">GST %</label>
-                        <Select options={taxTypes} value={taxTypes.find(t => t.value === entryTaxTypeId) || null}
-                          onChange={o => { setEntryTaxTypeId(o?.value ?? null); setEntryGstRate(o?.rate ?? 0); }}
-                          isClearable placeholder="0%" styles={SEL_SM} menuPortalTarget={document.body} menuPosition="fixed" />
+                        <div className="w-full px-3 py-2 border-2 border-gray-100 rounded-lg bg-gray-50 text-sm text-right font-mono text-gray-600 min-h-[38px] flex items-center justify-end">
+                          {entryGstRate > 0 ? `${entryGstRate}%` : "0%"}
+                        </div>
                       </>
                     )}
                   </div>

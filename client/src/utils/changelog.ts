@@ -15,6 +15,17 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.29",
+    date: "2026-12-13",
+    changes: [
+      { type: "fix", text: "Purchase Voucher: taxable amount, GST Input (SGST/CGST), and round-off now posted to separate GL accounts instead of lumping everything under Purchase Account" },
+      { type: "fix", text: "Sale Voucher & Sale Bill: taxable amount, GST Output (SGST/CGST), and round-off/freight adjustments now posted to separate GL accounts as per GST compliance" },
+      { type: "fix", text: "Sale Bill deletion: deleting a posted bill's accounting voucher now unmarks the bill as posted so it can be corrected and re-posted" },
+      { type: "fix", text: "GST % field in Purchase Voucher, Sale Voucher, and Sale Bill is now read-only — auto-fetched from the item's assigned Tax Type, not user-editable" },
+      { type: "fix", text: "Inventory location is now locked after the initial selection and cannot be changed mid-voucher" },
+    ],
+  },
+  {
     version: "1.1.28",
     date: "2026-12-09",
     changes: [

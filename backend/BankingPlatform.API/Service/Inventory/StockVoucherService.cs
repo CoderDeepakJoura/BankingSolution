@@ -3,6 +3,7 @@ using BankingPlatform.API.Common.CommonFunctions;
 using BankingPlatform.API.DTO.Inventory;
 using BankingPlatform.API.Services;
 using BankingPlatform.Infrastructure.Models;
+using BankingPlatform.Infrastructure.Models.GST;
 using BankingPlatform.Infrastructure.Models.Inventory;
 using BankingPlatform.Infrastructure.Models.voucher;
 using Microsoft.EntityFrameworkCore;
@@ -153,6 +154,75 @@ public class StockVoucherService
         return lines;
     }
 
+    /// <summary>
+    /// GL builder for Purchase/Sale that correctly splits taxable amount (→ stock/sale account)
+    /// from tax amount (→ InAccId/OutAccId per TaxType). Used for StockPurchase and StockSale.
+    /// </summary>
+    private async Task<List<(int AccId, string EntryType, decimal Amount)>> BuildGSTSplitGLLinesAsync(
+        int branchId, int subType, StockAccountSettings settings, int partyAccId,
+        IEnumerable<(int ItemId, decimal TaxableAmt, decimal TaxAmt, int? TaxTypeId)> items)
+    {
+        var list = items.ToList();
+
+        var ids = list.Select(x => x.ItemId).Distinct().ToList();
+        var itemGroupMap = await _db.itemmaster.AsNoTracking()
+            .Where(x => ids.Contains(x.id) && x.branchid == branchId)
+            .ToDictionaryAsync(x => x.id, x => x.stockgroupid);
+
+        var groupIds = itemGroupMap.Values.Where(g => g > 0).Distinct().ToList();
+        var groupMap = groupIds.Count > 0
+            ? await _db.stockgroup.AsNoTracking()
+                .Where(x => groupIds.Contains(x.id) && x.branchid == branchId)
+                .ToDictionaryAsync(x => x.id)
+            : new Dictionary<int, StockGroup>();
+
+        var taxTypeIds = list.Where(x => x.TaxTypeId.HasValue && x.TaxTypeId.Value > 0)
+            .Select(x => x.TaxTypeId!.Value).Distinct().ToList();
+        var taxTypeMap = taxTypeIds.Count > 0
+            ? await _db.taxtype.AsNoTracking()
+                .Where(x => taxTypeIds.Contains(x.Id) && x.BrId == branchId)
+                .ToDictionaryAsync(x => x.Id)
+            : new Dictionary<int, TaxType>();
+
+        var byStockAcc = new Dictionary<int, decimal>();
+        var byGstAcc   = new Dictionary<int, decimal>();
+        decimal grandTotal = 0;
+
+        foreach (var (itemId, taxable, tax, taxTypeId) in list)
+        {
+            grandTotal += taxable + tax;
+            int gid = itemGroupMap.GetValueOrDefault(itemId);
+            groupMap.TryGetValue(gid, out var grp);
+            int stockAccId = ResolveGroupAcc(subType, grp, settings);
+            byStockAcc[stockAccId] = byStockAcc.GetValueOrDefault(stockAccId) + taxable;
+
+            if (tax > 0 && taxTypeId.HasValue && taxTypeId.Value > 0
+                && taxTypeMap.TryGetValue(taxTypeId.Value, out var tt))
+            {
+                int gstAccId = subType == (int)Enums.VoucherSubType.StockPurchase ? tt.InAccId : tt.OutAccId;
+                if (gstAccId > 0)
+                    byGstAcc[gstAccId] = byGstAcc.GetValueOrDefault(gstAccId) + tax;
+            }
+        }
+
+        var lines = new List<(int AccId, string EntryType, decimal Amount)>();
+
+        if (subType == (int)Enums.VoucherSubType.StockPurchase)
+        {
+            foreach (var (acc, amt) in byStockAcc) if (acc > 0 && amt > 0) lines.Add((acc, "Dr", amt));
+            foreach (var (acc, amt) in byGstAcc)   if (acc > 0 && amt > 0) lines.Add((acc, "Dr", amt));
+            if (partyAccId > 0) lines.Add((partyAccId, "Cr", grandTotal));
+        }
+        else
+        {
+            if (partyAccId > 0) lines.Add((partyAccId, "Dr", grandTotal));
+            foreach (var (acc, amt) in byStockAcc) if (acc > 0 && amt > 0) lines.Add((acc, "Cr", amt));
+            foreach (var (acc, amt) in byGstAcc)   if (acc > 0 && amt > 0) lines.Add((acc, "Cr", amt));
+        }
+
+        return lines;
+    }
+
     // ── Save Voucher ──────────────────────────────────────────────────────────
 
     public async Task<(string result, int voucherNo)> SaveAsync(StockVoucherSaveDTO dto)
@@ -255,10 +325,44 @@ public class StockVoucherService
                 });
             }
 
-            // 3. Build GL entries based on sub-type (group-wise accounts)
+            // 3. Build GL entries — split taxable vs GST for purchase/sale
             int row = 1;
-            var itemNetLines = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; return (i.ItemId, a + Math.Round(a * i.TaxPercent / 100, 2)); });
-            var glLines = await BuildGroupWiseGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, itemNetLines);
+            List<(int AccId, string EntryType, decimal Amount)> glLines;
+            if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale)
+            {
+                var splitItems = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; decimal t = Math.Round(a * i.TaxPercent / 100, 2); return (i.ItemId, a, t, i.TaxTypeId); });
+                glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems);
+
+                // Adjust party line for OtherAccounts (round-off, freight, discount)
+                if (dto.OtherAccounts.Count > 0)
+                {
+                    decimal adjNet = dto.OtherAccounts.Sum(o => o.ChargeType == "+" ? o.Amount : -o.Amount);
+                    string partyType = subType == (int)Enums.VoucherSubType.StockPurchase ? "Cr" : "Dr";
+                    for (int k = 0; k < glLines.Count; k++)
+                    {
+                        if (glLines[k].AccId == dto.PartyAccId && glLines[k].EntryType == partyType)
+                        {
+                            glLines[k] = (glLines[k].AccId, glLines[k].EntryType, glLines[k].Amount + adjNet);
+                            break;
+                        }
+                    }
+                    foreach (var oa in dto.OtherAccounts)
+                    {
+                        if (oa.AccId <= 0 || oa.Amount == 0) continue;
+                        // Purchase: "+" → Dr (adds to expense side), "-" → Cr (income side reduces total)
+                        // Sale:     "+" → Cr (adds to income side),   "-" → Dr (expense side reduces total)
+                        string oeType = subType == (int)Enums.VoucherSubType.StockPurchase
+                            ? (oa.ChargeType == "+" ? "Dr" : "Cr")
+                            : (oa.ChargeType == "+" ? "Cr" : "Dr");
+                        glLines.Add((oa.AccId, oeType, oa.Amount));
+                    }
+                }
+            }
+            else
+            {
+                var itemNetLines = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; return (i.ItemId, a + Math.Round(a * i.TaxPercent / 100, 2)); });
+                glLines = await BuildGroupWiseGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, itemNetLines);
+            }
             foreach (var (accId, entryType, amount) in glLines)
             {
                 if (accId <= 0 || amount == 0) continue;
@@ -434,13 +538,44 @@ public class StockVoucherService
                 });
             }
 
-            // 4. Insert new GL entries (group-wise accounts)
+            // 4. Insert new GL entries — split taxable vs GST for purchase/sale
             int row = 1;
             DateTime valueDate = DateTime.SpecifyKind(dto.VoucherDate, DateTimeKind.Utc);
             bool autoVerify = await _cf.IsAutoVerification(dto.BranchId);
             string voucherStatus = autoVerify ? "V" : "A";
-            var itemNetLinesUpd = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; return (i.ItemId, a + Math.Round(a * i.TaxPercent / 100, 2)); });
-            var glLines = await BuildGroupWiseGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, itemNetLinesUpd);
+            List<(int AccId, string EntryType, decimal Amount)> glLines;
+            if (subType is (int)Enums.VoucherSubType.StockPurchase or (int)Enums.VoucherSubType.StockSale)
+            {
+                var splitItems = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; decimal t = Math.Round(a * i.TaxPercent / 100, 2); return (i.ItemId, a, t, i.TaxTypeId); });
+                glLines = await BuildGSTSplitGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, splitItems);
+
+                if (dto.OtherAccounts.Count > 0)
+                {
+                    decimal adjNet = dto.OtherAccounts.Sum(o => o.ChargeType == "+" ? o.Amount : -o.Amount);
+                    string partyType = subType == (int)Enums.VoucherSubType.StockPurchase ? "Cr" : "Dr";
+                    for (int k = 0; k < glLines.Count; k++)
+                    {
+                        if (glLines[k].AccId == dto.PartyAccId && glLines[k].EntryType == partyType)
+                        {
+                            glLines[k] = (glLines[k].AccId, glLines[k].EntryType, glLines[k].Amount + adjNet);
+                            break;
+                        }
+                    }
+                    foreach (var oa in dto.OtherAccounts)
+                    {
+                        if (oa.AccId <= 0 || oa.Amount == 0) continue;
+                        string oeType = subType == (int)Enums.VoucherSubType.StockPurchase
+                            ? (oa.ChargeType == "+" ? "Dr" : "Cr")
+                            : (oa.ChargeType == "+" ? "Cr" : "Dr");
+                        glLines.Add((oa.AccId, oeType, oa.Amount));
+                    }
+                }
+            }
+            else
+            {
+                var itemNetLinesUpd = dto.Items.Select(i => { decimal a = i.Qty * i.Rate; return (i.ItemId, a + Math.Round(a * i.TaxPercent / 100, 2)); });
+                glLines = await BuildGroupWiseGLLinesAsync(dto.BranchId, subType, settings, dto.PartyAccId, itemNetLinesUpd);
+            }
             foreach (var (accId, entryType, amount) in glLines)
             {
                 if (accId <= 0 || amount == 0) continue;

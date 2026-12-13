@@ -5,6 +5,7 @@ using BankingPlatform.API.DTO.Inventory;
 using BankingPlatform.API.Service.Inventory;
 using BankingPlatform.API.Services;
 using BankingPlatform.Infrastructure.Models;
+using BankingPlatform.Infrastructure.Models.GST;
 using BankingPlatform.Infrastructure.Models.Inventory;
 using BankingPlatform.Infrastructure.Models.voucher;
 using Microsoft.AspNetCore.Authorization;
@@ -387,29 +388,83 @@ public class SaleBillController : ControllerBase
             });
         }
 
-        // GL: Dr=Customer/Cash, Cr=Sales, Cr=GST
+        // GL: Dr=Customer/Party, Cr=Taxable(by group), Cr=GST(by tax type), Cr/Dr=Adjustments
         int partyAccId = bill.customerid ?? 0;
+        int glSeq = 1;
+
         if (partyAccId > 0)
         {
             long headCode = await _cf.GetAccountHeadCodeFromAccId(partyAccId, branchId);
             var drLine = _memberService.voucherCreditDebitDetails(
                 headCode, partyAccId, branchId, Enums.VoucherStatus.Dr.ToString(),
-                narration, grandTotal, voucherStatus, valueDate, "Dr", voucher.Id, 1);
+                narration, grandTotal, voucherStatus, valueDate, "Dr", voucher.Id, glSeq++);
             await _db.vouchercreditdebitdetails.AddAsync(drLine);
         }
 
-        // Cr: group-wise sales accounts (falls back to settings.salesaccid when group has no salesaccid)
-        var itemNetLines = details.Select(d => (d.itemid, d.netamount));
-        var glLines = await _svc.GetGroupWiseGLLinesAsync(branchId, (int)Enums.VoucherSubType.StockSale, settings, partyAccId, itemNetLines);
-        int glSeq = 2;
-        foreach (var (accId, entryType, amount) in glLines.Where(l => l.EntryType == "Cr"))
+        // Build Cr lines: taxable per group + GST per tax type
+        var detailItemIds = details.Select(d => d.itemid).Distinct().ToList();
+        var itemGroupMap = await _db.itemmaster.AsNoTracking()
+            .Where(x => detailItemIds.Contains(x.id) && x.branchid == branchId)
+            .ToDictionaryAsync(x => x.id, x => x.stockgroupid);
+        var groupIds = itemGroupMap.Values.Where(g => g > 0).Distinct().ToList();
+        var groupMap = groupIds.Count > 0
+            ? await _db.stockgroup.AsNoTracking()
+                .Where(x => groupIds.Contains(x.id) && x.branchid == branchId)
+                .ToDictionaryAsync(x => x.id)
+            : new Dictionary<int, StockGroup>();
+        var ttIds = details.Where(d => d.taxtypeid.HasValue).Select(d => d.taxtypeid!.Value).Distinct().ToList();
+        var taxTypeMap = ttIds.Count > 0
+            ? await _db.taxtype.AsNoTracking()
+                .Where(x => ttIds.Contains(x.Id) && x.BrId == branchId)
+                .ToDictionaryAsync(x => x.Id)
+            : new Dictionary<int, TaxType>();
+
+        var byStockAcc = new Dictionary<int, decimal>();
+        var byGstAcc   = new Dictionary<int, decimal>();
+        foreach (var d in details)
         {
-            if (accId <= 0 || amount == 0) continue;
+            int gid = itemGroupMap.GetValueOrDefault(d.itemid);
+            groupMap.TryGetValue(gid, out var grp);
+            int saleAccId = (grp?.salesaccid ?? 0) > 0 ? grp!.salesaccid!.Value : settings.salesaccid;
+            byStockAcc[saleAccId] = byStockAcc.GetValueOrDefault(saleAccId) + d.amount;
+            if (d.taxamount > 0 && d.taxtypeid.HasValue
+                && taxTypeMap.TryGetValue(d.taxtypeid.Value, out var tt) && tt.OutAccId > 0)
+                byGstAcc[tt.OutAccId] = byGstAcc.GetValueOrDefault(tt.OutAccId) + d.taxamount;
+        }
+
+        foreach (var (accId, amt) in byStockAcc)
+        {
+            if (accId <= 0 || amt == 0) continue;
             long crHead = await _cf.GetAccountHeadCodeFromAccId(accId, branchId);
             var crLine = _memberService.voucherCreditDebitDetails(
                 crHead, accId, branchId, Enums.VoucherStatus.Cr.ToString(),
-                narration, amount, voucherStatus, valueDate, "Cr", voucher.Id, glSeq++);
+                narration, amt, voucherStatus, valueDate, "Cr", voucher.Id, glSeq++);
             await _db.vouchercreditdebitdetails.AddAsync(crLine);
+        }
+        foreach (var (accId, amt) in byGstAcc)
+        {
+            if (accId <= 0 || amt == 0) continue;
+            long crHead = await _cf.GetAccountHeadCodeFromAccId(accId, branchId);
+            var crLine = _memberService.voucherCreditDebitDetails(
+                crHead, accId, branchId, Enums.VoucherStatus.Cr.ToString(),
+                narration, amt, voucherStatus, valueDate, "Cr", voucher.Id, glSeq++);
+            await _db.vouchercreditdebitdetails.AddAsync(crLine);
+        }
+
+        // Adjustments (round-off, freight, discount) — each has its own account
+        var adjustments = await _db.salebilladjustment.AsNoTracking()
+            .Where(x => x.billid == billId && x.branchid == branchId)
+            .ToListAsync();
+        foreach (var adj in adjustments)
+        {
+            if (adj.accid <= 0 || adj.amount == 0) continue;
+            string adjType = adj.isadd ? "Cr" : "Dr";
+            string adjStatus = adj.isadd ? Enums.VoucherStatus.Cr.ToString() : Enums.VoucherStatus.Dr.ToString();
+            long adjHead = await _cf.GetAccountHeadCodeFromAccId(adj.accid, branchId);
+            var adjLine = _memberService.voucherCreditDebitDetails(
+                adjHead, adj.accid, branchId, adjStatus,
+                narration, adj.amount, voucherStatus, valueDate, adjType, voucher.Id, glSeq++);
+            await _db.vouchercreditdebitdetails.AddAsync(adjLine);
         }
 
         // Mark bill as posted

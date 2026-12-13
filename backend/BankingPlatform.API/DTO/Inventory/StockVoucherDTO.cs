@@ -1,5 +1,12 @@
 namespace BankingPlatform.API.DTO.Inventory;
 
+public class StockVoucherOtherAccDTO
+{
+    public int AccId { get; set; }
+    public string ChargeType { get; set; } = "+"; // "+" = add to total, "-" = deduct
+    public decimal Amount { get; set; }
+}
+
 public class StockVoucherSaveDTO
 {
     public int BranchId { get; set; }
@@ -8,6 +15,7 @@ public class StockVoucherSaveDTO
     public int PartyAccId { get; set; }      // Cash/Supplier/Debtor GL account (0 for Issue/Adjustment)
     public string? Narration { get; set; }
     public List<StockVoucherItemDTO> Items { get; set; } = new();
+    public List<StockVoucherOtherAccDTO> OtherAccounts { get; set; } = new();
 }
 
 public class StockVoucherItemDTO
