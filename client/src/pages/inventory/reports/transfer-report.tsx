@@ -56,7 +56,6 @@ export default function TransferReport() {
 
   const buildExportRows = (): ExportRow[] => [
     { style: "info", cells: [`From: ${fromDate}  To: ${toDate}`], spanFirst: 1 },
-    { style: "group", cells: ["Date", "Voucher", "From Location", "To Location", "Group", "Item", "Unit", "Qty", "WAC Cost", "Value"] },
     ...rows.map(r => ({ cells: [fmtDate(r.date), String(r.voucherNo), r.fromLocation, r.toLocation, r.stockGroup, r.item, r.unit, fmtQty(r.qty), fmt(r.fifoCost), fmt(r.value)] })),
     { style: "total", cells: ["", "", "", "", "", "", "Total", fmtQty(totals.qty), "", fmt(totals.value)] },
   ];

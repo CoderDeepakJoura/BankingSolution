@@ -61,7 +61,6 @@ export default function ItemStockRegister() {
 
   const buildExportRows = (): ExportRow[] => [
     { style: "info", cells: [`Item: ${itemName}  From: ${fromDate}  To: ${toDate}`], spanFirst: 1 },
-    { style: "group", cells: ["Date", "Voucher", "Type", "Particulars", "In Qty", "In Rate", "In Amt", "Out Qty", "Out Rate", "Out Amt", "Balance Qty", "Balance Amt"] },
     ...rows.map(r => ({ cells: [r.isOpening ? "" : fmtDate(r.date), r.isOpening ? "" : String(r.voucherNo), r.voucherType, r.particulars, fmtQty(r.inQty), r.inQty > 0 ? fmt(r.inRate) : "", r.inQty > 0 ? fmt(r.inAmt) : "", fmtQty(r.outQty), r.outQty > 0 ? fmt(r.outRate) : "", r.outQty > 0 ? fmt(r.outAmt) : "", fmtQty(r.closingQty), fmt(r.closingAmt)] })),
   ];
 

@@ -79,7 +79,6 @@ export default function StockGroupDetail() {
   const buildExportRows = (): ExportRow[] => {
     const rows: ExportRow[] = [
       { style: "info", cells: [`From: ${fromDate}  To: ${toDate}  Valuation: ${valuation}`], spanFirst: 1 },
-      { style: "group", cells: ["Group / Item", "Unit", "Open Qty", "Open Value", "In Qty", "In Value", "Out Qty", "Out Value", "Close Qty", "Close Value"] },
     ];
     data.forEach(g => {
       const gt = g.groupTotal;

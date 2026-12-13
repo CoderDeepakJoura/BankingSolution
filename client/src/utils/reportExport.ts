@@ -102,27 +102,34 @@ export function exportToPdf(config: ExportConfig): void {
 
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 10;
-  let y = margin;
 
-  // Header block
+  // ── Colored banner header ─────────────────────────────────────────────────
+  const hasSubtitle = !!meta.subtitle;
+  const bannerH = hasSubtitle ? 30 : 22;
+
+  doc.setFillColor(15, 23, 42); // slate-950
+  doc.rect(0, 0, pageWidth, bannerH, "F");
+
+  doc.setTextColor(255, 255, 255);
   doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
-  doc.text(meta.title.toUpperCase(), pageWidth / 2, y + 5, { align: "center" });
-  doc.setLineWidth(0.4);
-  doc.line(margin, y + 6, pageWidth - margin, y + 6);
-  y += 10;
+  doc.text(meta.title.toUpperCase(), pageWidth / 2, hasSubtitle ? 9 : 8, { align: "center" });
 
-  if (meta.subtitle) {
-    doc.setFontSize(9);
+  if (hasSubtitle) {
+    doc.setFontSize(8);
     doc.setFont("helvetica", "normal");
-    doc.text(meta.subtitle, pageWidth / 2, y + 4, { align: "center" });
-    y += 7;
+    doc.setTextColor(148, 163, 184); // slate-400
+    doc.text(meta.subtitle!, pageWidth / 2, 16, { align: "center" });
+    doc.text(meta.reportTitle, pageWidth / 2, 24, { align: "center" });
+  } else {
+    doc.setFontSize(8.5);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(148, 163, 184);
+    doc.text(meta.reportTitle, pageWidth / 2, 16, { align: "center" });
   }
 
-  doc.setFontSize(10);
-  doc.setFont("helvetica", "bold");
-  doc.text(meta.reportTitle, pageWidth / 2, y + 4, { align: "center" });
-  y += 10;
+  doc.setTextColor(0, 0, 0);
+  let y = bannerH + 4;
 
   const tableRows = rows.filter((row) => row.style !== "info");
   const infoRows = rows.filter((row) => row.style === "info");
@@ -166,11 +173,17 @@ export function exportToPdf(config: ExportConfig): void {
   }
 
   // Build autoTable body
+  let normalRowIdx = 0;
   const body: Parameters<typeof autoTable>[1]["body"] = tableRows.map((row) => {
+    const isNormal = !row.style || row.style === "normal";
     const style = PDF_STYLES[row.style ?? "normal"];
+    let fillColor: [number, number, number] = style.fillColor;
+    if (isNormal) {
+      fillColor = normalRowIdx % 2 === 0 ? [255, 255, 255] : [248, 250, 252];
+      normalRowIdx++;
+    }
 
     if (row.spanFirst && row.spanFirst > 1) {
-      // Merge first N cells into a single colspan cell
       const merged = row.cells.slice(0, row.spanFirst).join(" ").trim() || row.cells[0];
       const rest = row.cells.slice(row.spanFirst);
       return [
@@ -179,7 +192,7 @@ export function exportToPdf(config: ExportConfig): void {
           colSpan: row.spanFirst,
           styles: {
             halign: "center" as const,
-            fillColor: style.fillColor,
+            fillColor,
             textColor: style.textColor,
             fontStyle: style.fontStyle,
             fontSize: 8,
@@ -189,7 +202,7 @@ export function exportToPdf(config: ExportConfig): void {
           content: cell,
           styles: {
             halign: (columns[row.spanFirst! + ci]?.align ?? "left") as "left" | "center" | "right",
-            fillColor: style.fillColor,
+            fillColor,
             textColor: style.textColor,
             fontStyle: style.fontStyle,
             fontSize: 8,
@@ -202,7 +215,7 @@ export function exportToPdf(config: ExportConfig): void {
       content: cell,
       styles: {
         halign: (columns[ci]?.align ?? "left") as "left" | "center" | "right",
-        fillColor: style.fillColor,
+        fillColor,
         textColor: style.textColor,
         fontStyle: style.fontStyle,
         fontSize: 8,
@@ -226,24 +239,36 @@ export function exportToPdf(config: ExportConfig): void {
     margin: { left: margin, right: margin },
     columnStyles,
     headStyles: {
-      fillColor: [208, 216, 240],
-      textColor: [0, 0, 0],
+      fillColor: [30, 41, 59],  // slate-800
+      textColor: [255, 255, 255],
       fontStyle: "bold",
       halign: "center",
       fontSize: 8,
+      cellPadding: 2,
     },
     styles: { cellPadding: 1.5, fontSize: 8, overflow: "linebreak" },
     didDrawPage: (data) => {
-      // Page number footer
+      const pageH = doc.internal.pageSize.getHeight();
       const pageCount = (doc as any).internal.getNumberOfPages();
+      doc.setDrawColor(203, 213, 225);
+      doc.setLineWidth(0.3);
+      doc.line(margin, pageH - 10, pageWidth - margin, pageH - 10);
       doc.setFontSize(7);
       doc.setFont("helvetica", "normal");
+      doc.setTextColor(100, 116, 139);
       doc.text(
         `Page ${data.pageNumber} of ${pageCount}`,
         pageWidth - margin,
-        doc.internal.pageSize.getHeight() - 5,
+        pageH - 5,
         { align: "right" }
       );
+      doc.text(
+        `Generated: ${new Date().toLocaleDateString("en-IN")}`,
+        margin,
+        pageH - 5,
+        { align: "left" }
+      );
+      doc.setTextColor(0, 0, 0);
     },
   });
 

@@ -56,7 +56,6 @@ export default function TradingAccount() {
     const isProfit = data.grossProfit > 0;
     const rows: ExportRow[] = [
       { style: "info", cells: [`From: ${fromDate}  To: ${toDate}  Valuation: ${valuation}`], spanFirst: 1 },
-      { style: "group", cells: ["Dr Side", "Amount (₹)", "Cr Side", "Amount (₹)"] },
     ];
     const drItems: string[][] = [
       ["Opening Stock", fmt(data.openingStockValue)],

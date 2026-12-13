@@ -60,10 +60,8 @@ export default function SaleReport() {
     const out: ExportRow[] = [];
     out.push({ style: "info", cells: [`From: ${fromDate}  To: ${toDate}${consolidate ? "  (Consolidated)" : ""}`], spanFirst: 1 });
     if (!consolidate) {
-      out.push({ style: "group", cells: ["Date", "Voucher", "Customer", "Group", "Item", "HSN", "Unit", "Qty", "Rate", "Taxable", "GST%", "CGST", "SGST", "IGST", "Total"] });
       rows.forEach(r => out.push({ cells: [fmtDate(r.date), String(r.voucherNo), r.party, r.stockGroup, r.item, r.hsnCode, r.unit, fmtQty(r.qty), fmt(r.rate), fmt(r.taxable), fmt(r.gstRate), fmt(r.cgst), fmt(r.sgst), fmt(r.igst), fmt(r.total)] }));
     } else {
-      out.push({ style: "group", cells: ["Group", "Item", "HSN", "Unit", "Qty", "Rate", "Taxable", "GST%", "CGST", "SGST", "IGST", "Total"] });
       rows.forEach(r => out.push({ cells: [r.stockGroup, r.item, r.hsnCode, r.unit, fmtQty(r.qty), fmt(r.rate), fmt(r.taxable), fmt(r.gstRate), fmt(r.cgst), fmt(r.sgst), fmt(r.igst), fmt(r.total)] }));
     }
     out.push({ style: "total", cells: !consolidate ? ["", "", "", "", "", "", "Total", fmtQty(totals.qty), "", fmt(totals.taxable), "", fmt(totals.cgst), fmt(totals.sgst), fmt(totals.igst), fmt(totals.total)] : ["", "", "", "Total", fmtQty(totals.qty), "", fmt(totals.taxable), "", fmt(totals.cgst), fmt(totals.sgst), fmt(totals.igst), fmt(totals.total)] });

@@ -85,10 +85,8 @@ export default function PurchaseReport() {
     const out: ExportRow[] = [];
     out.push({ style: "info", cells: [`From: ${fromDate}  To: ${toDate}${locationId ? `  Location: ${locations.find(l => l.id === locationId)?.name}` : ""}${consolidate ? "  (Consolidated)" : ""}`], spanFirst: 1 });
     if (!consolidate) {
-      out.push({ style: "group", cells: ["Date", "Voucher", "Party", "Group", "Item", "HSN", "Unit", "Qty", "Rate", "Taxable", "GST%", "CGST", "SGST", "IGST", "Total"] });
       rows.forEach(r => out.push({ cells: [fmtDate(r.date), String(r.voucherNo), r.party, r.stockGroup, r.item, r.hsnCode, r.unit, fmtQty(r.qty), fmt(r.rate), fmt(r.taxable), fmt(r.gstRate), fmt(r.cgst), fmt(r.sgst), fmt(r.igst), fmt(r.total)] }));
     } else {
-      out.push({ style: "group", cells: ["Group", "Item", "HSN", "Unit", "Qty", "Rate", "Taxable", "GST%", "CGST", "SGST", "IGST", "Total"] });
       rows.forEach(r => out.push({ cells: [r.stockGroup, r.item, r.hsnCode, r.unit, fmtQty(r.qty), fmt(r.rate), fmt(r.taxable), fmt(r.gstRate), fmt(r.cgst), fmt(r.sgst), fmt(r.igst), fmt(r.total)] }));
     }
     out.push({ style: "total", cells: !consolidate
