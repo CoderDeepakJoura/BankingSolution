@@ -1,4 +1,3 @@
-using BankingPlatform.API.DTO.Inventory;
 using BankingPlatform.API.Service.Inventory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,7 +10,18 @@ namespace BankingPlatform.API.Controllers.Inventory;
 public class StockReportController : ControllerBase
 {
     private readonly StockReportService _svc;
-    public StockReportController(StockReportService svc) => _svc = svc;
+    private readonly ILogger<StockReportController> _logger;
+    private readonly CommonFunctions _commonFunctions;
+
+    public StockReportController(
+        StockReportService svc,
+        ILogger<StockReportController> logger,
+        CommonFunctions commonFunctions)
+    {
+        _svc = svc;
+        _logger = logger;
+        _commonFunctions = commonFunctions;
+    }
 
     // Reports 01-04: Generic transaction report (purchase / sale / returns)
     // subType: 64=Purchase, 65=Sale, 67=PurchaseReturn, 68=SaleReturn
@@ -37,6 +47,8 @@ public class StockReportController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in StockReport/transaction.");
+            await _commonFunctions.LogErrors(ex, nameof(GetTransaction), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }
@@ -60,6 +72,8 @@ public class StockReportController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in StockReport/transfer.");
+            await _commonFunctions.LogErrors(ex, nameof(GetTransfer), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }
@@ -82,6 +96,8 @@ public class StockReportController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in StockReport/stock-group-detail.");
+            await _commonFunctions.LogErrors(ex, nameof(GetStockGroupDetail), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }
@@ -102,6 +118,8 @@ public class StockReportController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in StockReport/item-register.");
+            await _commonFunctions.LogErrors(ex, nameof(GetItemRegister), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }
@@ -122,6 +140,8 @@ public class StockReportController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogError(ex, "Error in StockReport/trading-account.");
+            await _commonFunctions.LogErrors(ex, nameof(GetTradingAccount), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }
