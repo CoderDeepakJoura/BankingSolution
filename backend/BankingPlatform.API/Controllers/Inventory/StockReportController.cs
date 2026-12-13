@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace BankingPlatform.API.Controllers.Inventory;
 
 [ApiController]
-[Route("[controller]")]
+[Route("api/[controller]")]
 [Authorize]
 public class StockReportController : ControllerBase
 {
