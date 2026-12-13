@@ -1124,7 +1124,8 @@ namespace BankingPlatform.API.Service.InterBranch
             var raw = await _context.interbranchvoucher
                 .Where(x => x.DestBrId == brId
                          && x.Step3VoucherId == null
-                         && x.Status != "Completed")
+                         && x.Status != "Completed"
+                         && x.VoucherType != "IBCash") // IBCash has its own dedicated endpoint
                 .Join(_context.branchmaster, v => v.FromBrId, b => b.id,
                       (v, b) => new { v, FromBrName = b.branchmaster_name, FromBrCode = b.branchmaster_code })
                 .Join(_context.branchmaster, x => x.v.DestBrId, b => b.id, (x, b) => new

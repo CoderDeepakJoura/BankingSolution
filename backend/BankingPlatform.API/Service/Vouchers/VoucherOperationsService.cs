@@ -394,6 +394,13 @@ namespace BankingPlatform.API.Service.Vouchers
 
                 await _context.SaveChangesAsync();
 
+                // ── Clean up IB record if this was the only step (Step 1, no Step 2/3) ──
+                if (ibAsStep1 != null && !ibAsStep1.Step2VoucherId.HasValue && !ibAsStep1.Step3VoucherId.HasValue)
+                {
+                    _context.interbranchvoucher.Remove(ibAsStep1);
+                    await _context.SaveChangesAsync();
+                }
+
                 // ── Revert IB record if this was a step 2 or step 3 approval ────
                 if (ibAsStep2 != null)
                 {
