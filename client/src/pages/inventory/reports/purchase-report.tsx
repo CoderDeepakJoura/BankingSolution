@@ -22,11 +22,15 @@ const fmtDate = (iso: string) => {
   return new Date(y, m - 1, d).toLocaleDateString("en-GB");
 };
 
-const sel = { control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }) };
+const sel = {
+  control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }),
+  menuPortal: (b: object) => ({ ...b, zIndex: 9999 }),
+};
 
 export default function PurchaseReport() {
   const navigate = useNavigate();
   const user = useSelector((s: RootState) => s.user);
+  const branchTitle = user.branch_name ?? user.branchCode ?? "Branch";
   const branchId = user.branchid;
   const workingDate = commonservice.parseWorkingDate(user.workingdate ?? "");
   const sessionFrom = getSessionFromDate(user.sessionInfo, workingDate);
@@ -37,22 +41,26 @@ export default function PurchaseReport() {
   const [groupId, setGroupId] = useState(0);
   const [itemId, setItemId] = useState(0);
   const [gstType, setGstType] = useState<string | undefined>(undefined);
+  const [gstRate, setGstRate] = useState<number | undefined>(undefined);
   const [consolidate, setConsolidate] = useState(false);
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<inventoryReportApi.StockTransactionRow[]>([]);
   const [locations, setLocations] = useState<inventoryApi.InventoryLocation[]>([]);
   const [groups, setGroups] = useState<inventoryApi.StockGroup[]>([]);
   const [items, setItems] = useState<inventoryApi.ItemMaster[]>([]);
+  const [gstRates, setGstRates] = useState<number[]>([]);
 
   useEffect(() => {
     Promise.all([
       inventoryApi.getLocations(branchId),
       inventoryApi.getStockGroups(branchId),
       inventoryApi.getItems(branchId),
-    ]).then(([l, g, i]) => {
+      inventoryReportApi.getDistinctGstRates(branchId),
+    ]).then(([l, g, i, r]) => {
       setLocations(l.data || []);
       setGroups(g.data || []);
       setItems(i.data || []);
+      setGstRates(r.data || []);
     }).catch(() => {});
   }, [branchId]);
 
@@ -61,7 +69,7 @@ export default function PurchaseReport() {
     try {
       const res = await inventoryReportApi.getTransactionReport(
         branchId, 64, fromDate, toDate,
-        locationId, groupId, itemId, 0, gstType, consolidate
+        locationId, groupId, itemId, 0, gstType, consolidate, gstRate
       );
       setRows(res.data || []);
       if (!(res.data?.length)) Swal.fire("Info", "No data found for the selected filters.", "info");
@@ -98,7 +106,7 @@ export default function PurchaseReport() {
   const handlePdf = () => {
     if (!rows.length) return;
     const config: ExportConfig = {
-      meta: { title: "Purchase Report", reportTitle: `Purchase Report  ${fromDate} to ${toDate}`, fileName: `purchase-report-${fromDate}-${toDate}`, landscape: true },
+      meta: { title: branchTitle, subtitle: user.address, reportTitle: "Purchase Report", filterSummary, fileName: `purchase-report-${fromDate}-${toDate}`, landscape: true },
       columns: !consolidate
         ? [{ header: "Date" }, { header: "Voucher" }, { header: "Party" }, { header: "Group" }, { header: "Item" }, { header: "HSN" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "Rate", align: "right" }, { header: "Taxable", align: "right" }, { header: "GST%", align: "right" }, { header: "CGST", align: "right" }, { header: "SGST", align: "right" }, { header: "IGST", align: "right" }, { header: "Total", align: "right" }]
         : [{ header: "Group" }, { header: "Item" }, { header: "HSN" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "Rate", align: "right" }, { header: "Taxable", align: "right" }, { header: "GST%", align: "right" }, { header: "CGST", align: "right" }, { header: "SGST", align: "right" }, { header: "IGST", align: "right" }, { header: "Total", align: "right" }],
@@ -110,7 +118,7 @@ export default function PurchaseReport() {
   const handleExcel = () => {
     if (!rows.length) return;
     exportToExcel({
-      meta: { title: "Purchase Report", reportTitle: `Purchase Report  ${fromDate} to ${toDate}`, fileName: `purchase-report-${fromDate}-${toDate}`, landscape: true },
+      meta: { title: branchTitle, subtitle: user.address, reportTitle: "Purchase Report", filterSummary, fileName: `purchase-report-${fromDate}-${toDate}`, landscape: true },
       columns: !consolidate
         ? [{ header: "Date" }, { header: "Voucher" }, { header: "Party" }, { header: "Group" }, { header: "Item" }, { header: "HSN" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "Rate", align: "right" }, { header: "Taxable", align: "right" }, { header: "GST%", align: "right" }, { header: "CGST", align: "right" }, { header: "SGST", align: "right" }, { header: "IGST", align: "right" }, { header: "Total", align: "right" }]
         : [{ header: "Group" }, { header: "Item" }, { header: "HSN" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "Rate", align: "right" }, { header: "Taxable", align: "right" }, { header: "GST%", align: "right" }, { header: "CGST", align: "right" }, { header: "SGST", align: "right" }, { header: "IGST", align: "right" }, { header: "Total", align: "right" }],
@@ -121,6 +129,16 @@ export default function PurchaseReport() {
   const locOpts = [{ value: 0, label: "All Locations" }, ...locations.map(l => ({ value: l.id, label: l.name }))];
   const grpOpts = [{ value: 0, label: "All Groups" }, ...groups.map(g => ({ value: g.id, label: g.name }))];
   const itemOpts = [{ value: 0, label: "All Items" }, ...items.filter(i => !groupId || i.stockgroupid === groupId).map(i => ({ value: i.id, label: i.name }))];
+  const fmtD = (s: string) => s.split("-").reverse().join("-");
+  const filterSummary = [
+    `Period: ${fmtD(fromDate)} to ${fmtD(toDate)}`,
+    `Location: ${locationId > 0 ? (locations.find(l => l.id === locationId)?.name ?? "All") : "All Locations"}`,
+    groupId > 0 ? `Group: ${groups.find(g => g.id === groupId)?.name}` : null,
+    itemId > 0 ? `Item: ${items.find(i => i.id === itemId)?.name}` : null,
+    gstType ? `GST Type: ${gstType}` : null,
+    gstRate != null ? `GST: ${gstRate}%` : null,
+    consolidate ? "Consolidated" : null,
+  ].filter(Boolean).join("  |  ");
 
   return (
     <DashboardLayout enableScroll={true} mainContent={
@@ -148,7 +166,7 @@ export default function PurchaseReport() {
 
         {/* Filters */}
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 items-end">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
             <div>
               <label className="text-xs font-medium text-gray-600 block mb-1">From Date</label>
               <DatePicker value={fromDate} onChange={setFromDate} max={toDate} />
@@ -159,15 +177,15 @@ export default function PurchaseReport() {
             </div>
             <div>
               <label className="text-xs font-medium text-gray-600 block mb-1">Location</label>
-              <Select options={locOpts} value={locOpts.find(o => o.value === locationId)} onChange={o => setLocationId(o?.value ?? 0)} styles={sel} isSearchable={false} />
+              <Select options={locOpts} value={locOpts.find(o => o.value === locationId)} onChange={o => setLocationId(o?.value ?? 0)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" />
             </div>
             <div>
               <label className="text-xs font-medium text-gray-600 block mb-1">Stock Group</label>
-              <Select options={grpOpts} value={grpOpts.find(o => o.value === groupId)} onChange={o => { setGroupId(o?.value ?? 0); setItemId(0); }} styles={sel} isSearchable />
+              <Select options={grpOpts} value={grpOpts.find(o => o.value === groupId)} onChange={o => { setGroupId(o?.value ?? 0); setItemId(0); }} styles={sel} isSearchable menuPortalTarget={document.body} menuPosition="fixed" />
             </div>
             <div>
               <label className="text-xs font-medium text-gray-600 block mb-1">Item</label>
-              <Select options={itemOpts} value={itemOpts.find(o => o.value === itemId)} onChange={o => setItemId(o?.value ?? 0)} styles={sel} isSearchable />
+              <Select options={itemOpts} value={itemOpts.find(o => o.value === itemId)} onChange={o => setItemId(o?.value ?? 0)} styles={sel} isSearchable menuPortalTarget={document.body} menuPosition="fixed" />
             </div>
             <div>
               <label className="text-xs font-medium text-gray-600 block mb-1">GST Type</label>
@@ -175,7 +193,16 @@ export default function PurchaseReport() {
                 options={[{ value: "", label: "All" }, { value: "CGST+SGST", label: "CGST+SGST" }, { value: "IGST", label: "IGST" }]}
                 value={{ value: gstType ?? "", label: gstType || "All" }}
                 onChange={o => setGstType(o?.value || undefined)}
-                styles={sel} isSearchable={false}
+                styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-gray-600 block mb-1">GST %</label>
+              <Select
+                options={[{ value: -1, label: "All GST %" }, ...gstRates.map(r => ({ value: r, label: `${r}%` }))]}
+                value={gstRate !== undefined ? { value: gstRate, label: `${gstRate}%` } : { value: -1, label: "All GST %" }}
+                onChange={o => setGstRate(o && o.value >= 0 ? o.value : undefined)}
+                styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed"
               />
             </div>
           </div>

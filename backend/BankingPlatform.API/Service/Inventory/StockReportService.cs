@@ -271,10 +271,42 @@ public class StockReportService
 
     // ── Report 01-04: Purchase / Sale / Purchase Return / Sale Return ─────────
 
+    public async Task<List<decimal>> GetDistinctGstRatesAsync(int branchId)
+    {
+        int[] stockSubTypes = {
+            (int)Enums.VoucherSubType.StockPurchase,
+            (int)Enums.VoucherSubType.StockSale,
+            (int)Enums.VoucherSubType.StockPurchaseReturn,
+            (int)Enums.VoucherSubType.StockSaleReturn,
+        };
+
+        var vIds = await _db.voucher.AsNoTracking()
+            .Where(v => v.BrID == branchId
+                     && v.VoucherType == 11
+                     && stockSubTypes.Contains(v.VoucherSubType))
+            .Select(v => v.Id).ToListAsync();
+
+        if (!vIds.Any()) return [];
+
+        var details = await _db.stockvoucherdetail.AsNoTracking()
+            .Where(d => d.branchid == branchId
+                     && vIds.Contains(d.voucherid)
+                     && d.amount > 0)
+            .Select(d => new { d.amount, d.taxamount })
+            .ToListAsync();
+
+        return details
+            .Select(d => Math.Round(d.taxamount / d.amount * 100, 0))
+            .Distinct()
+            .OrderBy(r => r)
+            .ToList();
+    }
+
     public async Task<List<StockTransactionRowDTO>> GetTransactionReportAsync(
         int branchId, int subType, DateTime fromDate, DateTime toDate,
         int locationId = 0, int groupId = 0, int itemId = 0,
-        int partyAccId = 0, string? gstType = null, bool consolidate = false)
+        int partyAccId = 0, string? gstType = null, bool consolidate = false,
+        decimal? gstRate = null)
     {
         var vouchers = await _db.voucher.AsNoTracking()
             .Where(v => v.BrID == branchId
@@ -368,10 +400,12 @@ public class StockReportService
             if (gstType == "IGST" && !isIgst) continue;
             if (gstType == "CGST+SGST" && isIgst) continue;
 
+            decimal gstPct = d.amount > 0 ? Math.Round(d.taxamount / d.amount * 100, 2) : 0;
+            if (gstRate.HasValue && Math.Round(gstPct, 0) != Math.Round(gstRate.Value, 0)) continue;
+
             decimal cgst = isIgst ? 0 : Math.Round(d.taxamount / 2, 2);
             decimal sgst = isIgst ? 0 : d.taxamount - cgst;
             decimal igstAmt = isIgst ? d.taxamount : 0;
-            decimal gstPct = d.amount > 0 ? Math.Round(d.taxamount / d.amount * 100, 2) : 0;
 
             partyPerVoucher.TryGetValue(d.voucherid, out var pAId);
             string partyName = pAId > 0 && accNames.TryGetValue(pAId, out var pn) ? pn : "";
@@ -549,11 +583,12 @@ public class StockReportService
 
     public async Task<List<StockGroupDetailDTO>> GetStockGroupDetailAsync(
         int branchId, DateTime fromDate, DateTime toDate,
-        int locationId = 0, int groupId = 0, string valuationMethod = "WeightedAverage")
+        int locationId = 0, int groupId = 0, int itemId = 0, string valuationMethod = "WeightedAverage")
     {
-        // Load all items (optionally filtered by group)
+        // Load all items (optionally filtered by group and/or item)
         var itemQuery = _db.itemmaster.AsNoTracking().Where(x => x.branchid == branchId && x.isactive);
         if (groupId > 0) itemQuery = itemQuery.Where(x => x.stockgroupid == groupId);
+        if (itemId > 0)  itemQuery = itemQuery.Where(x => x.id == itemId);
         var items = await itemQuery.ToListAsync();
         if (!items.Any()) return [];
 
@@ -567,11 +602,12 @@ public class StockReportService
             .Where(u => unitIds.Contains(u.id) && u.branchid == branchId)
             .ToDictionaryAsync(u => u.id, u => u.name);
 
-        // Opening stock (original opening entries)
+        // Opening stock (original opening entries — base for start-of-year)
         var openingQuery = _db.itemopeningstock.AsNoTracking()
             .Where(o => o.branchid == branchId && allItemIds.Contains(o.itemid));
         if (locationId > 0) openingQuery = openingQuery.Where(o => o.locationid == locationId);
         var openingRows = await openingQuery.ToListAsync();
+        // openingByItem is mutable — we'll add pre-period transactions into it below
         var openingByItem = openingRows.GroupBy(o => o.itemid)
             .ToDictionary(g => g.Key, g => (qty: g.Sum(x => x.qty), val: g.Sum(x => x.value)));
 
@@ -586,6 +622,54 @@ public class StockReportService
             (int)Enums.VoucherSubType.StockAdjustmentOut,
             (int)Enums.VoucherSubType.StockTransfer,
         };
+
+        // Pre-period transactions: adjust openingByItem so that items purchased (or sold)
+        // before fromDate show the correct effective opening balance for the report period.
+        var prePeriodVouchers = await _db.voucher.AsNoTracking()
+            .Where(v => v.BrID == branchId
+                     && v.VoucherType == 11
+                     && allSubTypes.Contains(v.VoucherSubType)
+                     && v.VoucherDate < fromDate)
+            .Select(v => new { v.Id, v.VoucherSubType })
+            .ToListAsync();
+
+        if (prePeriodVouchers.Any())
+        {
+            var preVIds = prePeriodVouchers.Select(v => v.Id).ToList();
+            var preVMap = prePeriodVouchers.ToDictionary(v => v.Id, v => v.VoucherSubType);
+            var q = _db.stockvoucherdetail.AsNoTracking()
+                .Where(d => d.branchid == branchId
+                         && preVIds.Contains(d.voucherid)
+                         && allItemIds.Contains(d.itemid));
+            if (locationId > 0)
+                q = q.Where(d => d.locationid == locationId
+                              || d.fromlocationid == locationId
+                              || d.tolocationid == locationId);
+            var preDetails = await q.ToListAsync();
+
+            foreach (var d in preDetails)
+            {
+                if (!preVMap.TryGetValue(d.voucherid, out var subType)) continue;
+                bool isTransfer = subType == (int)Enums.VoucherSubType.StockTransfer;
+                bool isIn = subType is
+                    (int)Enums.VoucherSubType.StockPurchase or
+                    (int)Enums.VoucherSubType.StockSaleReturn or
+                    (int)Enums.VoucherSubType.StockAdjustmentIn
+                    || (isTransfer && (locationId <= 0 || d.tolocationid == locationId));
+                bool isOut = subType is
+                    (int)Enums.VoucherSubType.StockSale or
+                    (int)Enums.VoucherSubType.StockPurchaseReturn or
+                    (int)Enums.VoucherSubType.StockIssue or
+                    (int)Enums.VoucherSubType.StockAdjustmentOut
+                    || (isTransfer && locationId > 0 && d.fromlocationid == locationId);
+
+                openingByItem.TryGetValue(d.itemid, out var cur);
+                if (isIn)
+                    openingByItem[d.itemid] = (cur.qty + d.qty, cur.val + d.amount);
+                else if (isOut)
+                    openingByItem[d.itemid] = (cur.qty - d.qty, Math.Max(0, cur.val - d.amount));
+            }
+        }
 
         var periodVouchers = await _db.voucher.AsNoTracking()
             .Where(v => v.BrID == branchId
@@ -795,8 +879,18 @@ public class StockReportService
     // ── Report 07: Item Wise Stock Register ───────────────────────────────────
 
     public async Task<List<StockRegisterRowDTO>> GetItemStockRegisterAsync(
-        int branchId, int itemId, DateTime fromDate, DateTime toDate, int locationId = 0)
+        int branchId, int itemId, DateTime fromDate, DateTime toDate,
+        int locationId = 0, int stockGroupId = 0, string valuationMethod = "LastPurchaseRate")
     {
+        // If stockGroupId filter provided but item doesn't belong to that group, return empty
+        if (stockGroupId > 0 && itemId > 0)
+        {
+            var itemGroup = await _db.itemmaster.AsNoTracking()
+                .Where(x => x.id == itemId && x.branchid == branchId)
+                .Select(x => x.stockgroupid).FirstOrDefaultAsync();
+            if (itemGroup != stockGroupId) return new List<StockRegisterRowDTO>();
+        }
+
         // Opening entry
         var openingQuery = _db.itemopeningstock.AsNoTracking()
             .Where(o => o.branchid == branchId && o.itemid == itemId);
@@ -864,7 +958,13 @@ public class StockReportService
             return entry != null && accNames2.TryGetValue(entry.AccountId, out var n) ? n : "";
         }
 
-        // FIFO lot tracking for running balance
+        // Valuation state
+        bool useFifo = valuationMethod == "FIFO";
+        bool useWA   = valuationMethod == "WeightedAverage";
+        // For LastPurchaseRate: track last purchase rate seen
+        decimal lastPurchaseRate = openingQty > 0 ? openingVal / openingQty : 0;
+        decimal waRate = lastPurchaseRate; // weighted-average rate
+
         var fifoLots = new List<(decimal qty, decimal rate)>();
         if (openingQty > 0)
             fifoLots.Add((openingQty, openingQty > 0 ? openingVal / openingQty : 0));
@@ -912,8 +1012,30 @@ public class StockReportService
                     (int)Enums.VoucherSubType.StockAdjustmentOut
                     || (isTransfer && locationId > 0 && d.fromlocationid == locationId);
 
-                if (isIn) { fifoLots.Add((d.qty, d.rate)); runQty += d.qty; runVal += d.amount; }
-                else if (isOut) { ConsumeFifo(fifoLots, d.qty); runQty -= d.qty; runVal = fifoLots.Sum(l => l.qty * l.rate); }
+                if (isIn)
+                {
+                    fifoLots.Add((d.qty, d.rate));
+                    if (useFifo) { runQty += d.qty; runVal += d.amount; }
+                    else if (useWA)
+                    {
+                        decimal totalQty = runQty + d.qty;
+                        waRate = totalQty > 0 ? (runQty * waRate + d.qty * d.rate) / totalQty : d.rate;
+                        runQty = totalQty; runVal = runQty * waRate;
+                    }
+                    else // LastPurchaseRate
+                    {
+                        if (v.VoucherSubType == (int)Enums.VoucherSubType.StockPurchase) lastPurchaseRate = d.rate;
+                        runQty += d.qty; runVal = runQty * lastPurchaseRate;
+                    }
+                }
+                else if (isOut)
+                {
+                    ConsumeFifo(fifoLots, d.qty);
+                    runQty -= d.qty;
+                    if (useFifo) runVal = fifoLots.Sum(l => l.qty * l.rate);
+                    else if (useWA) { runVal = runQty * waRate; }
+                    else { runVal = runQty * lastPurchaseRate; }
+                }
             }
         }
 
@@ -946,9 +1068,32 @@ public class StockReportService
                     || (isTransfer && locationId > 0 && d.fromlocationid == locationId));
 
                 decimal cost = 0;
-                if (isIn) { fifoLots.Add((d.qty, d.rate)); runQty += d.qty; }
-                else if (isOut) { cost = ConsumeFifo(fifoLots, d.qty); runQty -= d.qty; }
-                runVal = fifoLots.Sum(l => l.qty * l.rate);
+                if (isIn)
+                {
+                    fifoLots.Add((d.qty, d.rate));
+                    if (useFifo) { runQty += d.qty; }
+                    else if (useWA)
+                    {
+                        decimal totalQty = runQty + d.qty;
+                        waRate = totalQty > 0 ? (runQty * waRate + d.qty * d.rate) / totalQty : d.rate;
+                        runQty = totalQty;
+                    }
+                    else // LastPurchaseRate
+                    {
+                        if (v.VoucherSubType == (int)Enums.VoucherSubType.StockPurchase) lastPurchaseRate = d.rate;
+                        runQty += d.qty;
+                    }
+                }
+                else if (isOut)
+                {
+                    cost = ConsumeFifo(fifoLots, d.qty);
+                    runQty -= d.qty;
+                    if (!useFifo) cost = d.qty * (useWA ? waRate : lastPurchaseRate);
+                }
+
+                if (useFifo) runVal = fifoLots.Sum(l => l.qty * l.rate);
+                else if (useWA) runVal = runQty * waRate;
+                else runVal = runQty * lastPurchaseRate;
 
                 bool stockDr = v.VoucherSubType is
                     (int)Enums.VoucherSubType.StockPurchase or
@@ -968,7 +1113,7 @@ public class StockReportService
                     Particulars = particulars,
                     InQty = isIn ? d.qty : 0,
                     InRate = isIn ? d.rate : 0,
-                    InAmt = isIn ? d.amount : 0,
+                    InAmt = isIn ? (useFifo ? d.amount : d.qty * (useWA ? waRate : lastPurchaseRate)) : 0,
                     OutQty = isOut ? d.qty : 0,
                     OutRate = isOut ? (d.qty > 0 ? Math.Round(cost / d.qty, 4) : 0) : 0,
                     OutAmt = isOut ? cost : 0,
@@ -979,6 +1124,69 @@ public class StockReportService
         }
 
         return rows;
+    }
+
+    // ── Report 09: Location-wise Trading Account ──────────────────────────────
+
+    public async Task<LocationTradingAccountDTO> GetLocationTradingAccountAsync(
+        int branchId, DateTime fromDate, DateTime toDate,
+        int locationId = 0, int groupId = 0, string valuationMethod = "LastPurchaseRate")
+    {
+        // Reuse GetStockGroupDetailAsync — it already computes all movements per group
+        // with effective opening (pre-period transactions included) and chosen valuation.
+        var detail = await GetStockGroupDetailAsync(
+            branchId, fromDate, toDate, locationId, groupId, 0, valuationMethod);
+
+        var groups = detail.Select(g => new LocationTradingGroupDTO
+        {
+            GroupId        = g.GroupId,
+            GroupName      = g.GroupName,
+            Opening        = Math.Round(g.GroupTotal.Opening.Amount, 2),
+            Purchase       = Math.Round(g.GroupTotal.Purchase.Amount, 2),
+            PurchaseReturn = Math.Round(g.GroupTotal.PurchaseReturn.Amount, 2),
+            Sale           = Math.Round(g.GroupTotal.Sale.Amount, 2),
+            SaleReturn     = Math.Round(g.GroupTotal.SaleReturn.Amount, 2),
+            StockIn        = Math.Round(g.GroupTotal.StockIn.Amount, 2),
+            StockOut       = Math.Round(g.GroupTotal.StockOut.Amount, 2),
+            Closing        = Math.Round(g.GroupTotal.Closing.Amount, 2),
+        }).ToList();
+
+        decimal totOpen    = groups.Sum(g => g.Opening);
+        decimal totPur     = groups.Sum(g => g.Purchase);
+        decimal totPurRet  = groups.Sum(g => g.PurchaseReturn);
+        decimal totSale    = groups.Sum(g => g.Sale);
+        decimal totSaleRet = groups.Sum(g => g.SaleReturn);
+        decimal totClose   = groups.Sum(g => g.Closing);
+        decimal totStockIn = groups.Sum(g => g.StockIn);
+        decimal totStockOut= groups.Sum(g => g.StockOut);
+
+        decimal netPurchase = totPur - totPurRet;
+        decimal netSales    = totSale - totSaleRet;
+
+        decimal debitTotal  = totOpen   + netPurchase  + totStockOut;
+        decimal creditTotal = netSales  + totClose     + totStockIn;
+
+        decimal grossProfit = creditTotal > debitTotal ? Math.Round(creditTotal - debitTotal, 2) : 0;
+        decimal grossLoss   = debitTotal > creditTotal ? Math.Round(debitTotal  - creditTotal, 2) : 0;
+        decimal grandTotal  = debitTotal + grossProfit;   // == creditTotal + grossLoss
+
+        return new LocationTradingAccountDTO
+        {
+            Groups             = groups,
+            TotalOpening       = Math.Round(totOpen, 2),
+            TotalPurchase      = Math.Round(totPur, 2),
+            TotalPurchaseReturn= Math.Round(totPurRet, 2),
+            NetPurchase        = Math.Round(netPurchase, 2),
+            TotalSale          = Math.Round(totSale, 2),
+            TotalSaleReturn    = Math.Round(totSaleRet, 2),
+            NetSales           = Math.Round(netSales, 2),
+            TotalClosing       = Math.Round(totClose, 2),
+            TotalStockIn       = Math.Round(totStockIn, 2),
+            TotalStockOut      = Math.Round(totStockOut, 2),
+            GrossProfit        = grossProfit,
+            GrossLoss          = grossLoss,
+            GrandTotal         = Math.Round(grandTotal, 2),
+        };
     }
 
     // ── Report 08: Trading Account ────────────────────────────────────────────
@@ -1068,9 +1276,13 @@ public class StockReportService
             }
         }
 
-        // Compute closing stock via valuation
-        var groupDetail = await GetStockGroupDetailAsync(branchId, fromDate, toDate, locationId, 0, valuationMethod);
+        // Compute opening and closing stock via valuation
+        // groupDetail now has effective opening (itemopeningstock + pre-period transactions) built in
+        var groupDetail = await GetStockGroupDetailAsync(branchId, fromDate, toDate, locationId, 0, 0, valuationMethod);
         decimal closingStockValue = groupDetail.Sum(g => g.GroupTotal.Closing.Amount);
+        // Use the effective opening from groupDetail so it matches the closing calculation
+        decimal effectiveOpeningStockValue = groupDetail.Sum(g => g.GroupTotal.Opening.Amount);
+        if (effectiveOpeningStockValue > 0) openingStockValue = effectiveOpeningStockValue;
         var closingByGroup = groupDetail.ToDictionary(g => g.GroupId, g => g.GroupTotal.Closing.Amount);
 
         decimal totalPur = groupAggs.Values.Sum(a => a.pur);

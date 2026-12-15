@@ -16,11 +16,15 @@ import Select from "react-select";
 const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtQty = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const fmtDate = (iso: string) => { const [y, m, d] = iso.split("T")[0].split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB"); };
-const sel = { control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }) };
+const sel = {
+  control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }),
+  menuPortal: (b: object) => ({ ...b, zIndex: 9999 }),
+};
 
 export default function SaleReport() {
   const navigate = useNavigate();
   const user = useSelector((s: RootState) => s.user);
+  const branchTitle = user.branch_name ?? user.branchCode ?? "Branch";
   const branchId = user.branchid;
   const workingDate = commonservice.parseWorkingDate(user.workingdate ?? "");
   const sessionFrom = getSessionFromDate(user.sessionInfo, workingDate);
@@ -31,22 +35,24 @@ export default function SaleReport() {
   const [groupId, setGroupId] = useState(0);
   const [itemId, setItemId] = useState(0);
   const [gstType, setGstType] = useState<string | undefined>(undefined);
+  const [gstRate, setGstRate] = useState<number | undefined>(undefined);
   const [consolidate, setConsolidate] = useState(false);
   const [loading, setLoading] = useState(false);
   const [rows, setRows] = useState<inventoryReportApi.StockTransactionRow[]>([]);
   const [locations, setLocations] = useState<inventoryApi.InventoryLocation[]>([]);
   const [groups, setGroups] = useState<inventoryApi.StockGroup[]>([]);
   const [items, setItems] = useState<inventoryApi.ItemMaster[]>([]);
+  const [gstRates, setGstRates] = useState<number[]>([]);
 
   useEffect(() => {
-    Promise.all([inventoryApi.getLocations(branchId), inventoryApi.getStockGroups(branchId), inventoryApi.getItems(branchId)])
-      .then(([l, g, i]) => { setLocations(l.data || []); setGroups(g.data || []); setItems(i.data || []); }).catch(() => {});
+    Promise.all([inventoryApi.getLocations(branchId), inventoryApi.getStockGroups(branchId), inventoryApi.getItems(branchId), inventoryReportApi.getDistinctGstRates(branchId)])
+      .then(([l, g, i, r]) => { setLocations(l.data || []); setGroups(g.data || []); setItems(i.data || []); setGstRates(r.data || []); }).catch(() => {});
   }, [branchId]);
 
   const handleSearch = async () => {
     setLoading(true);
     try {
-      const res = await inventoryReportApi.getTransactionReport(branchId, 65, fromDate, toDate, locationId, groupId, itemId, 0, gstType, consolidate);
+      const res = await inventoryReportApi.getTransactionReport(branchId, 65, fromDate, toDate, locationId, groupId, itemId, 0, gstType, consolidate, gstRate);
       setRows(res.data || []);
       if (!(res.data?.length)) Swal.fire("Info", "No data found.", "info");
     } catch (e: unknown) {
@@ -75,6 +81,16 @@ export default function SaleReport() {
   const locOpts = [{ value: 0, label: "All Locations" }, ...locations.map(l => ({ value: l.id, label: l.name }))];
   const grpOpts = [{ value: 0, label: "All Groups" }, ...groups.map(g => ({ value: g.id, label: g.name }))];
   const itemOpts = [{ value: 0, label: "All Items" }, ...items.filter(i => !groupId || i.stockgroupid === groupId).map(i => ({ value: i.id, label: i.name }))];
+  const fmtD = (s: string) => s.split("-").reverse().join("-");
+  const filterSummary = [
+    `Period: ${fmtD(fromDate)} to ${fmtD(toDate)}`,
+    `Location: ${locationId > 0 ? (locations.find(l => l.id === locationId)?.name ?? "All") : "All Locations"}`,
+    groupId > 0 ? `Group: ${groups.find(g => g.id === groupId)?.name}` : null,
+    itemId > 0 ? `Item: ${items.find(i => i.id === itemId)?.name}` : null,
+    gstType ? `GST Type: ${gstType}` : null,
+    gstRate != null ? `GST: ${gstRate}%` : null,
+    consolidate ? "Consolidated" : null,
+  ].filter(Boolean).join("  |  ");
 
   return (
     <DashboardLayout enableScroll={true} mainContent={
@@ -89,20 +105,21 @@ export default function SaleReport() {
           <div className="ml-auto flex gap-2">
             {rows.length > 0 && (<>
               <button onClick={() => window.print()} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><Printer size={14} /> Print</button>
-              <button onClick={() => exportToPdf({ meta: { title: "Sale Report", reportTitle: `Sale Report  ${fromDate} to ${toDate}`, fileName: `sale-report-${fromDate}-${toDate}`, landscape: true }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
-              <button onClick={() => exportToExcel({ meta: { title: "Sale Report", reportTitle: `Sale Report  ${fromDate} to ${toDate}`, fileName: `sale-report-${fromDate}-${toDate}`, landscape: true }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
+              <button onClick={() => exportToPdf({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Sale Report", filterSummary, fileName: `sale-report-${fromDate}-${toDate}`, landscape: true }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
+              <button onClick={() => exportToExcel({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Sale Report", filterSummary, fileName: `sale-report-${fromDate}-${toDate}`, landscape: true }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
             </>)}
           </div>
         </div>
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-4 mb-4">
-          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 items-end">
+          <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-3 items-end">
             <div><label className="text-xs font-medium text-gray-600 block mb-1">From Date</label><DatePicker value={fromDate} onChange={setFromDate} max={toDate} /></div>
             <div><label className="text-xs font-medium text-gray-600 block mb-1">To Date</label><DatePicker value={toDate} onChange={setToDate} min={fromDate} max={workingDate} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Location</label><Select options={locOpts} value={locOpts.find(o => o.value === locationId)} onChange={o => setLocationId(o?.value ?? 0)} styles={sel} isSearchable={false} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Stock Group</label><Select options={grpOpts} value={grpOpts.find(o => o.value === groupId)} onChange={o => { setGroupId(o?.value ?? 0); setItemId(0); }} styles={sel} isSearchable /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Item</label><Select options={itemOpts} value={itemOpts.find(o => o.value === itemId)} onChange={o => setItemId(o?.value ?? 0)} styles={sel} isSearchable /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">GST Type</label><Select options={[{ value: "", label: "All" }, { value: "CGST+SGST", label: "CGST+SGST" }, { value: "IGST", label: "IGST" }]} value={{ value: gstType ?? "", label: gstType || "All" }} onChange={o => setGstType(o?.value || undefined)} styles={sel} isSearchable={false} /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Location</label><Select options={locOpts} value={locOpts.find(o => o.value === locationId)} onChange={o => setLocationId(o?.value ?? 0)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Stock Group</label><Select options={grpOpts} value={grpOpts.find(o => o.value === groupId)} onChange={o => { setGroupId(o?.value ?? 0); setItemId(0); }} styles={sel} isSearchable menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Item</label><Select options={itemOpts} value={itemOpts.find(o => o.value === itemId)} onChange={o => setItemId(o?.value ?? 0)} styles={sel} isSearchable menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">GST Type</label><Select options={[{ value: "", label: "All" }, { value: "CGST+SGST", label: "CGST+SGST" }, { value: "IGST", label: "IGST" }]} value={{ value: gstType ?? "", label: gstType || "All" }} onChange={o => setGstType(o?.value || undefined)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">GST %</label><Select options={[{ value: -1, label: "All GST %" }, ...gstRates.map(r => ({ value: r, label: `${r}%` }))]} value={gstRate !== undefined ? { value: gstRate, label: `${gstRate}%` } : { value: -1, label: "All GST %" }} onChange={o => setGstRate(o && o.value >= 0 ? o.value : undefined)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
           </div>
           <div className="flex items-center gap-4 mt-3">
             <label className="flex items-center gap-2 cursor-pointer select-none text-sm text-gray-700">

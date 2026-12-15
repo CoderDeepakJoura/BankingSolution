@@ -320,18 +320,32 @@ public class StockVoucherService
             await _db.voucher.AddAsync(voucher);
             await _db.SaveChangesAsync();
 
-            // 1b. Validate stock availability for StockSale
-            if (subType == (int)Enums.VoucherSubType.StockSale)
+            // 1b. Validate stock availability for all outward movements
             {
-                foreach (var item in dto.Items)
+                var outwardCheck = subType switch
                 {
-                    var available = await CalculateAvailableQtyAsync(dto.BranchId, item.ItemId, item.LocationId ?? 0);
-                    if (item.Qty > available)
+                    (int)Enums.VoucherSubType.StockSale           => ("Sale",             false),
+                    (int)Enums.VoucherSubType.StockPurchaseReturn  => ("Purchase Return",  false),
+                    (int)Enums.VoucherSubType.StockIssue           => ("Issue",            false),
+                    (int)Enums.VoucherSubType.StockAdjustmentOut   => ("Adjustment Out",   false),
+                    (int)Enums.VoucherSubType.StockTransfer        => ("Transfer",         true),
+                    _ => ((string?)null, false)
+                };
+                if (outwardCheck.Item1 != null)
+                {
+                    foreach (var item in dto.Items)
                     {
-                        var itemName = await _db.itemmaster.AsNoTracking()
-                            .Where(x => x.id == item.ItemId && x.branchid == dto.BranchId)
-                            .Select(x => x.name).FirstOrDefaultAsync() ?? $"Item #{item.ItemId}";
-                        return ($"Insufficient Stock! Sale Quantity ({item.Qty}) exceeds Available Stock Quantity ({available}) for item '{itemName}'.", 0);
+                        int checkLocId = outwardCheck.Item2
+                            ? (item.FromLocationId ?? 0)   // Transfer: check the from-location
+                            : (item.LocationId ?? 0);
+                        var available = await CalculateAvailableQtyAsync(dto.BranchId, item.ItemId, checkLocId);
+                        if (item.Qty > available)
+                        {
+                            var itemName = await _db.itemmaster.AsNoTracking()
+                                .Where(x => x.id == item.ItemId && x.branchid == dto.BranchId)
+                                .Select(x => x.name).FirstOrDefaultAsync() ?? $"Item #{item.ItemId}";
+                            return ($"Insufficient Stock! {outwardCheck.Item1} Quantity ({item.Qty}) exceeds Available Stock ({available}) for item '{itemName}'.", 0);
+                        }
                     }
                 }
             }
@@ -550,6 +564,36 @@ public class StockVoucherService
             v.VoucherSubType = subType;
             v.VoucherNarration = narration;
             v.ModifiedBy = userId;
+
+            // 2b. Validate stock availability for outward movements (old details already removed above)
+            {
+                var outwardCheck = subType switch
+                {
+                    (int)Enums.VoucherSubType.StockSale           => ("Sale",             false),
+                    (int)Enums.VoucherSubType.StockPurchaseReturn  => ("Purchase Return",  false),
+                    (int)Enums.VoucherSubType.StockIssue           => ("Issue",            false),
+                    (int)Enums.VoucherSubType.StockAdjustmentOut   => ("Adjustment Out",   false),
+                    (int)Enums.VoucherSubType.StockTransfer        => ("Transfer",         true),
+                    _ => ((string?)null, false)
+                };
+                if (outwardCheck.Item1 != null)
+                {
+                    foreach (var item in dto.Items)
+                    {
+                        int checkLocId = outwardCheck.Item2
+                            ? (item.FromLocationId ?? 0)
+                            : (item.LocationId ?? 0);
+                        var available = await CalculateAvailableQtyAsync(dto.BranchId, item.ItemId, checkLocId);
+                        if (item.Qty > available)
+                        {
+                            var itemName = await _db.itemmaster.AsNoTracking()
+                                .Where(x => x.id == item.ItemId && x.branchid == dto.BranchId)
+                                .Select(x => x.name).FirstOrDefaultAsync() ?? $"Item #{item.ItemId}";
+                            return ($"Insufficient Stock! {outwardCheck.Item1} Quantity ({item.Qty}) exceeds Available Stock ({available}) for item '{itemName}'.", 0);
+                        }
+                    }
+                }
+            }
 
             // 3. Insert new item detail rows
             foreach (var item in dto.Items)
@@ -958,13 +1002,16 @@ public class StockVoucherService
                 (d, v) => new { d.itemid, d.qty })
             .ToListAsync();
 
-        return details.Select(d =>
+        var result = new List<StockBillDetailDTO>();
+        foreach (var d in details)
         {
             var itm = items.FirstOrDefault(i => i.id == d.itemid);
             var loc = locs.FirstOrDefault(l => l.id == d.locationid);
             decimal alreadyRet = returnedDetails.Where(r => r.itemid == d.itemid).Sum(r => r.qty);
             decimal taxPct = d.amount > 0 ? Math.Round(d.taxamount / d.amount * 100, 2) : 0;
-            return new StockBillDetailDTO
+            decimal remainingFromOriginal = Math.Max(0, d.qty - alreadyRet);
+            decimal availableInLocation = await CalculateAvailableQtyAsync(branchId, d.itemid, d.locationid ?? 0);
+            result.Add(new StockBillDetailDTO
             {
                 ItemId = d.itemid,
                 ItemName = itm?.name ?? $"Item #{d.itemid}",
@@ -972,12 +1019,13 @@ public class StockVoucherService
                 LocationName = loc?.name ?? "",
                 OriginalQty = d.qty,
                 AlreadyReturnedQty = alreadyRet,
-                ReturnableQty = Math.Max(0, d.qty - alreadyRet),
+                ReturnableQty = Math.Min(remainingFromOriginal, availableInLocation),
                 Rate = d.rate,
                 TaxTypeId = d.taxtypeid,
                 TaxPercent = taxPct,
-            };
-        }).ToList();
+            });
+        }
+        return result;
     }
 
     private async Task<string?> GetAccName(int accId, int branchId)

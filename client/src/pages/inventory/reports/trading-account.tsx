@@ -14,7 +14,10 @@ import { exportToExcel, exportToPdf, ExportRow } from "../../../utils/reportExpo
 import Select from "react-select";
 
 const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const sel = { control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }) };
+const sel = {
+  control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }),
+  menuPortal: (b: object) => ({ ...b, zIndex: 9999 }),
+};
 
 const VALUATION_OPTIONS = [
   { value: "LastPurchaseRate", label: "Last Purchase Rate" },
@@ -32,7 +35,7 @@ export default function TradingAccount() {
   const [fromDate, setFromDate] = useState(sessionFrom);
   const [toDate, setToDate] = useState(workingDate);
   const [locationId, setLocationId] = useState(0);
-  const [valuation, setValuation] = useState("WeightedAverage");
+  const [valuation, setValuation] = useState(() => localStorage.getItem("inv_valuation_method") ?? "LastPurchaseRate");
   const [loading, setLoading] = useState(false);
   const [data, setData] = useState<inventoryReportApi.TradingAccount | null>(null);
   const [locations, setLocations] = useState<inventoryApi.InventoryLocation[]>([]);
@@ -51,11 +54,17 @@ export default function TradingAccount() {
     finally { setLoading(false); }
   };
 
+  const branchTitle = user.branch_name ?? user.branchCode ?? "Branch";
+  const valuationLabel = VALUATION_OPTIONS.find(o => o.value === valuation)?.label ?? valuation;
+  const locationLabel = locationId > 0 ? (locations.find(l => l.id === locationId)?.name ?? "Selected") : "All Locations";
+  const fmtD = (s: string) => s.split("-").reverse().join("-");
+  const filterSummary = `Period: ${fmtD(fromDate)} to ${fmtD(toDate)}  |  Location: ${locationLabel}  |  Valuation: ${valuationLabel}`;
+
   const buildExportRows = (): ExportRow[] => {
     if (!data) return [];
     const isProfit = data.grossProfit > 0;
     const rows: ExportRow[] = [
-      { style: "info", cells: [`From: ${fromDate}  To: ${toDate}  Valuation: ${valuation}`], spanFirst: 1 },
+      { style: "info", cells: [`Period: ${fromDate} to ${toDate}  |  Location: ${locationLabel}  |  Valuation: ${valuationLabel}`], spanFirst: 1 },
     ];
     const drItems: string[][] = [
       ["Opening Stock", fmt(data.openingStockValue)],
@@ -97,8 +106,8 @@ export default function TradingAccount() {
           <div className="ml-auto flex gap-2">
             {data && (<>
               <button onClick={() => window.print()} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><Printer size={14} /> Print</button>
-              <button onClick={() => exportToPdf({ meta: { title: "Trading Account", reportTitle: `Trading Account  ${fromDate} to ${toDate}`, fileName: `trading-account-${fromDate}-${toDate}`, landscape: false }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
-              <button onClick={() => exportToExcel({ meta: { title: "Trading Account", reportTitle: `Trading Account  ${fromDate} to ${toDate}`, fileName: `trading-account-${fromDate}-${toDate}`, landscape: false }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
+              <button onClick={() => exportToPdf({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Trading Account", filterSummary, fileName: `trading-account-${fromDate}-${toDate}`, landscape: false }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
+              <button onClick={() => exportToExcel({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Trading Account", filterSummary, fileName: `trading-account-${fromDate}-${toDate}`, landscape: false }, columns: cols, rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
             </>)}
           </div>
         </div>
@@ -107,8 +116,8 @@ export default function TradingAccount() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
             <div><label className="text-xs font-medium text-gray-600 block mb-1">From Date</label><DatePicker value={fromDate} onChange={setFromDate} max={toDate} /></div>
             <div><label className="text-xs font-medium text-gray-600 block mb-1">To Date</label><DatePicker value={toDate} onChange={setToDate} min={fromDate} max={workingDate} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Location</label><Select options={locOpts} value={locOpts.find(o => o.value === locationId)} onChange={o => setLocationId(o?.value ?? 0)} styles={sel} isSearchable={false} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Closing Stock Valuation</label><Select options={VALUATION_OPTIONS} value={VALUATION_OPTIONS.find(o => o.value === valuation)} onChange={o => setValuation(o?.value ?? "WeightedAverage")} styles={sel} isSearchable={false} /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Location</label><Select options={locOpts} value={locOpts.find(o => o.value === locationId)} onChange={o => setLocationId(o?.value ?? 0)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Closing Stock Valuation</label><Select options={VALUATION_OPTIONS} value={VALUATION_OPTIONS.find(o => o.value === valuation)} onChange={o => { const v = o?.value ?? "LastPurchaseRate"; setValuation(v); localStorage.setItem("inv_valuation_method", v); }} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
           </div>
           <div className="mt-3">
             <button onClick={handleSearch} disabled={loading} className="flex items-center gap-2 px-5 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-sm font-medium disabled:opacity-60"><Search size={15} /> {loading ? "Loading..." : "Show Account"}</button>

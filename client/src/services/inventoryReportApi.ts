@@ -92,6 +92,36 @@ export interface TradingAccountGroup {
   closingStock: number;
 }
 
+export interface LocationTradingGroup {
+  groupId: number;
+  groupName: string;
+  opening: number;
+  purchase: number;
+  purchaseReturn: number;
+  sale: number;
+  saleReturn: number;
+  stockIn: number;
+  stockOut: number;
+  closing: number;
+}
+
+export interface LocationTradingAccount {
+  groups: LocationTradingGroup[];
+  totalOpening: number;
+  totalPurchase: number;
+  totalPurchaseReturn: number;
+  netPurchase: number;
+  totalSale: number;
+  totalSaleReturn: number;
+  netSales: number;
+  totalClosing: number;
+  totalStockIn: number;
+  totalStockOut: number;
+  grossProfit: number;
+  grossLoss: number;
+  grandTotal: number;
+}
+
 export interface TradingAccount {
   // Debit side
   openingStockValue: number;
@@ -127,12 +157,16 @@ export const getTransactionReport = (
   branchId: number, subType: number,
   fromDate: string, toDate: string,
   locationId = 0, stockGroupId = 0, itemId = 0,
-  partyAccId = 0, gstType?: string, consolidate = false
+  partyAccId = 0, gstType?: string, consolidate = false,
+  gstRate?: number
 ) =>
   api.makeRequest<StockTransactionRow[]>(
-    `/StockReport/transaction?${qs({ branchId, subType, fromDate, toDate, locationId, stockGroupId, itemId, partyAccId, gstType, consolidate })}`,
+    `/StockReport/transaction?${qs({ branchId, subType, fromDate, toDate, locationId, stockGroupId, itemId, partyAccId, gstType, consolidate, gstRate })}`,
     { method: 'GET' }
   );
+
+export const getDistinctGstRates = (branchId: number) =>
+  api.makeRequest<number[]>(`/StockReport/gst-rates?${qs({ branchId })}`, { method: 'GET' });
 
 export const getTransferReport = (
   branchId: number, fromDate: string, toDate: string,
@@ -145,18 +179,19 @@ export const getTransferReport = (
 
 export const getStockGroupDetail = (
   branchId: number, fromDate: string, toDate: string,
-  locationId = 0, stockGroupId = 0, valuationMethod = 'WeightedAverage'
+  locationId = 0, stockGroupId = 0, itemId = 0, valuationMethod = 'WeightedAverage'
 ) =>
   api.makeRequest<StockGroupDetail[]>(
-    `/StockReport/stock-group-detail?${qs({ branchId, fromDate, toDate, locationId, stockGroupId, valuationMethod })}`,
+    `/StockReport/stock-group-detail?${qs({ branchId, fromDate, toDate, locationId, stockGroupId, itemId, valuationMethod })}`,
     { method: 'GET' }
   );
 
 export const getItemRegister = (
-  branchId: number, itemId: number, fromDate: string, toDate: string, locationId = 0
+  branchId: number, itemId: number, fromDate: string, toDate: string,
+  locationId = 0, stockGroupId = 0, valuationMethod = 'LastPurchaseRate'
 ) =>
   api.makeRequest<StockRegisterRow[]>(
-    `/StockReport/item-register?${qs({ branchId, itemId, fromDate, toDate, locationId })}`,
+    `/StockReport/item-register?${qs({ branchId, itemId, fromDate, toDate, locationId, stockGroupId, valuationMethod })}`,
     { method: 'GET' }
   );
 
@@ -166,5 +201,14 @@ export const getTradingAccount = (
 ) =>
   api.makeRequest<TradingAccount>(
     `/StockReport/trading-account?${qs({ branchId, fromDate, toDate, locationId, valuationMethod })}`,
+    { method: 'GET' }
+  );
+
+export const getLocationTradingAccount = (
+  branchId: number, fromDate: string, toDate: string,
+  locationId = 0, groupId = 0, valuationMethod = 'LastPurchaseRate'
+) =>
+  api.makeRequest<LocationTradingAccount>(
+    `/StockReport/location-trading?${qs({ branchId, fromDate, toDate, locationId, groupId, valuationMethod })}`,
     { method: 'GET' }
   );

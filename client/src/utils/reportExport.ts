@@ -33,8 +33,10 @@ export interface ReportMeta {
   title: string;
   /** Secondary heading — address etc. */
   subtitle?: string;
-  /** Report name line — e.g. "Day Book From: 01 Jan 2025 To 31 Jan 2025" */
+  /** Report name line — e.g. "Trading Account" */
   reportTitle: string;
+  /** Filter summary line — e.g. "Period: 01-04-2026 to 14-12-2026  |  Location: All  |  Valuation: FIFO" */
+  filterSummary?: string;
   /** File name without extension */
   fileName: string;
   landscape?: boolean;
@@ -105,27 +107,39 @@ export function exportToPdf(config: ExportConfig): void {
 
   // ── Colored banner header ─────────────────────────────────────────────────
   const hasSubtitle = !!meta.subtitle;
-  const bannerH = hasSubtitle ? 30 : 22;
+  const hasFilter  = !!meta.filterSummary;
+  const bannerH = hasSubtitle ? (hasFilter ? 40 : 30) : (hasFilter ? 30 : 22);
 
   doc.setFillColor(15, 23, 42); // slate-950
   doc.rect(0, 0, pageWidth, bannerH, "F");
 
+  // Line 1 — society / branch name (large bold white)
   doc.setTextColor(255, 255, 255);
   doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
   doc.text(meta.title.toUpperCase(), pageWidth / 2, hasSubtitle ? 9 : 8, { align: "center" });
 
+  // Line 2 — address (slate-400, small, only if present)
   if (hasSubtitle) {
-    doc.setFontSize(8);
-    doc.setFont("helvetica", "normal");
-    doc.setTextColor(148, 163, 184); // slate-400
-    doc.text(meta.subtitle!, pageWidth / 2, 16, { align: "center" });
-    doc.text(meta.reportTitle, pageWidth / 2, 24, { align: "center" });
-  } else {
-    doc.setFontSize(8.5);
+    doc.setFontSize(7.5);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(148, 163, 184);
-    doc.text(meta.reportTitle, pageWidth / 2, 16, { align: "center" });
+    doc.text(meta.subtitle!, pageWidth / 2, 16, { align: "center" });
+  }
+
+  // Line 3 — report title (slate-200, slightly larger bold)
+  const reportTitleY = hasSubtitle ? 24 : 16;
+  doc.setFontSize(9.5);
+  doc.setFont("helvetica", "bold");
+  doc.setTextColor(226, 232, 240); // slate-200
+  doc.text(meta.reportTitle, pageWidth / 2, reportTitleY, { align: "center" });
+
+  // Line 4 — filter summary (slate-400, small, only if present)
+  if (hasFilter) {
+    doc.setFontSize(7.5);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(148, 163, 184);
+    doc.text(meta.filterSummary!, pageWidth / 2, reportTitleY + 8, { align: "center" });
   }
 
   doc.setTextColor(0, 0, 0);
@@ -304,6 +318,7 @@ export function exportToExcel(config: ExportConfig): void {
   pushRow([meta.title], "title", true);
   if (meta.subtitle) pushRow([meta.subtitle], "subtitle", true);
   pushRow([meta.reportTitle], "reportTitle", true);
+  if (meta.filterSummary) pushRow([meta.filterSummary], "subtitle", true);
   pushRow([], "blank");
 
   const infoRows = rows.filter((row) => row.style === "info");

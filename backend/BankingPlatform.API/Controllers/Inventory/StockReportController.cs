@@ -36,19 +36,37 @@ public class StockReportController : ControllerBase
         [FromQuery] int itemId = 0,
         [FromQuery] int partyAccId = 0,
         [FromQuery] string? gstType = null,
+        [FromQuery] decimal? gstRate = null,
         [FromQuery] bool consolidate = false)
     {
         try
         {
             var rows = await _svc.GetTransactionReportAsync(
                 branchId, subType, fromDate, toDate,
-                locationId, stockGroupId, itemId, partyAccId, gstType, consolidate);
+                locationId, stockGroupId, itemId, partyAccId, gstType, consolidate, gstRate);
             return Ok(new { success = true, data = rows });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error in StockReport/transaction.");
             await _commonFunctions.LogErrors(ex, nameof(GetTransaction), nameof(StockReportController));
+            return BadRequest(new { success = false, message = ex.Message });
+        }
+    }
+
+    // Helper: Distinct GST rates used in inventory vouchers for this branch
+    [HttpGet("gst-rates")]
+    public async Task<IActionResult> GetGstRates([FromQuery] int branchId)
+    {
+        try
+        {
+            var rates = await _svc.GetDistinctGstRatesAsync(branchId);
+            return Ok(new { success = true, data = rates });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in StockReport/gst-rates.");
+            await _commonFunctions.LogErrors(ex, nameof(GetGstRates), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }
@@ -86,12 +104,13 @@ public class StockReportController : ControllerBase
         [FromQuery] DateTime toDate,
         [FromQuery] int locationId = 0,
         [FromQuery] int stockGroupId = 0,
+        [FromQuery] int itemId = 0,
         [FromQuery] string valuationMethod = "WeightedAverage")
     {
         try
         {
             var result = await _svc.GetStockGroupDetailAsync(
-                branchId, fromDate, toDate, locationId, stockGroupId, valuationMethod);
+                branchId, fromDate, toDate, locationId, stockGroupId, itemId, valuationMethod);
             return Ok(new { success = true, data = result });
         }
         catch (Exception ex)
@@ -109,17 +128,43 @@ public class StockReportController : ControllerBase
         [FromQuery] int itemId,
         [FromQuery] DateTime fromDate,
         [FromQuery] DateTime toDate,
-        [FromQuery] int locationId = 0)
+        [FromQuery] int locationId = 0,
+        [FromQuery] int stockGroupId = 0,
+        [FromQuery] string valuationMethod = "LastPurchaseRate")
     {
         try
         {
-            var rows = await _svc.GetItemStockRegisterAsync(branchId, itemId, fromDate, toDate, locationId);
+            var rows = await _svc.GetItemStockRegisterAsync(branchId, itemId, fromDate, toDate, locationId, stockGroupId, valuationMethod);
             return Ok(new { success = true, data = rows });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error in StockReport/item-register.");
             await _commonFunctions.LogErrors(ex, nameof(GetItemRegister), nameof(StockReportController));
+            return BadRequest(new { success = false, message = ex.Message });
+        }
+    }
+
+    // Report 09: Location-wise Trading Account
+    [HttpGet("location-trading")]
+    public async Task<IActionResult> GetLocationTrading(
+        [FromQuery] int branchId,
+        [FromQuery] DateTime fromDate,
+        [FromQuery] DateTime toDate,
+        [FromQuery] int locationId = 0,
+        [FromQuery] int groupId = 0,
+        [FromQuery] string valuationMethod = "LastPurchaseRate")
+    {
+        try
+        {
+            var result = await _svc.GetLocationTradingAccountAsync(
+                branchId, fromDate, toDate, locationId, groupId, valuationMethod);
+            return Ok(new { success = true, data = result });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in StockReport/location-trading.");
+            await _commonFunctions.LogErrors(ex, nameof(GetLocationTrading), nameof(StockReportController));
             return BadRequest(new { success = false, message = ex.Message });
         }
     }

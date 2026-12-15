@@ -253,6 +253,7 @@ import TransferReport from "../pages/inventory/reports/transfer-report";
 import StockGroupDetail from "../pages/inventory/reports/stock-group-detail";
 import ItemStockRegister from "../pages/inventory/reports/item-stock-register";
 import TradingAccount from "../pages/inventory/reports/trading-account";
+import LocationTradingReport from "../pages/inventory/reports/location-trading-report";
 
 export interface RouteEntry {
   path: string;
@@ -643,6 +644,7 @@ export const ROUTES: RouteEntry[] = [
   { path: "/inv-report-stock-group",          element: <StockGroupDetail />,           label: "Stock Group Detail",       category: "Inventory Reports" },
   { path: "/inv-report-item-register",        element: <ItemStockRegister />,          label: "Item Stock Register",      category: "Inventory Reports" },
   { path: "/inv-report-trading-account",      element: <TradingAccount />,             label: "Trading Account",          category: "Inventory Reports" },
+  { path: "/inv-report-location-trading",    element: <LocationTradingReport />,      label: "Location-wise Trading Report", category: "Inventory Reports" },
 ];
 
 /** All searchable screens for the header search bar. Imported from screenList to avoid circular deps. */

@@ -16,11 +16,15 @@ import Select from "react-select";
 const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtQty = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 const fmtDate = (iso: string) => { const [y, m, d] = iso.split("T")[0].split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-GB"); };
-const sel = { control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }) };
+const sel = {
+  control: (b: object) => ({ ...b, cursor: "pointer", minHeight: 32 }),
+  menuPortal: (b: object) => ({ ...b, zIndex: 9999 }),
+};
 
 export default function TransferReport() {
   const navigate = useNavigate();
   const user = useSelector((s: RootState) => s.user);
+  const branchTitle = user.branch_name ?? user.branchCode ?? "Branch";
   const branchId = user.branchid;
   const workingDate = commonservice.parseWorkingDate(user.workingdate ?? "");
   const sessionFrom = getSessionFromDate(user.sessionInfo, workingDate);
@@ -63,6 +67,14 @@ export default function TransferReport() {
   const locOpts = [{ value: 0, label: "All Locations" }, ...locations.map(l => ({ value: l.id, label: l.name }))];
   const grpOpts = [{ value: 0, label: "All Groups" }, ...groups.map(g => ({ value: g.id, label: g.name }))];
   const itemOpts = [{ value: 0, label: "All Items" }, ...items.filter(i => !groupId || i.stockgroupid === groupId).map(i => ({ value: i.id, label: i.name }))];
+  const fmtD = (s: string) => s.split("-").reverse().join("-");
+  const filterSummary = [
+    `Period: ${fmtD(fromDate)} to ${fmtD(toDate)}`,
+    `From: ${fromLocId > 0 ? (locations.find(l => l.id === fromLocId)?.name ?? "All") : "All Locations"}`,
+    `To: ${toLocId > 0 ? (locations.find(l => l.id === toLocId)?.name ?? "All") : "All Locations"}`,
+    groupId > 0 ? `Group: ${groups.find(g => g.id === groupId)?.name}` : null,
+    itemId > 0 ? `Item: ${items.find(i => i.id === itemId)?.name}` : null,
+  ].filter(Boolean).join("  |  ");
 
   return (
     <DashboardLayout enableScroll={true} mainContent={
@@ -77,8 +89,8 @@ export default function TransferReport() {
           <div className="ml-auto flex gap-2">
             {rows.length > 0 && (<>
               <button onClick={() => window.print()} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><Printer size={14} /> Print</button>
-              <button onClick={() => exportToPdf({ meta: { title: "Stock Transfer Report", reportTitle: `Stock Transfer Report  ${fromDate} to ${toDate}`, fileName: `transfer-report-${fromDate}-${toDate}`, landscape: true }, columns: [{ header: "Date" }, { header: "Voucher" }, { header: "From Location" }, { header: "To Location" }, { header: "Group" }, { header: "Item" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "WAC Cost", align: "right" }, { header: "Value", align: "right" }], rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
-              <button onClick={() => exportToExcel({ meta: { title: "Stock Transfer Report", reportTitle: `Stock Transfer Report  ${fromDate} to ${toDate}`, fileName: `transfer-report-${fromDate}-${toDate}`, landscape: true }, columns: [{ header: "Date" }, { header: "Voucher" }, { header: "From Location" }, { header: "To Location" }, { header: "Group" }, { header: "Item" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "WAC Cost", align: "right" }, { header: "Value", align: "right" }], rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
+              <button onClick={() => exportToPdf({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Stock Transfer Report", filterSummary, fileName: `transfer-report-${fromDate}-${toDate}`, landscape: true }, columns: [{ header: "Date" }, { header: "Voucher" }, { header: "From Location" }, { header: "To Location" }, { header: "Group" }, { header: "Item" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "WAC Cost", align: "right" }, { header: "Value", align: "right" }], rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
+              <button onClick={() => exportToExcel({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Stock Transfer Report", filterSummary, fileName: `transfer-report-${fromDate}-${toDate}`, landscape: true }, columns: [{ header: "Date" }, { header: "Voucher" }, { header: "From Location" }, { header: "To Location" }, { header: "Group" }, { header: "Item" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "WAC Cost", align: "right" }, { header: "Value", align: "right" }], rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
             </>)}
           </div>
         </div>
@@ -87,10 +99,10 @@ export default function TransferReport() {
           <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 items-end">
             <div><label className="text-xs font-medium text-gray-600 block mb-1">From Date</label><DatePicker value={fromDate} onChange={setFromDate} max={toDate} /></div>
             <div><label className="text-xs font-medium text-gray-600 block mb-1">To Date</label><DatePicker value={toDate} onChange={setToDate} min={fromDate} max={workingDate} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">From Location</label><Select options={locOpts} value={locOpts.find(o => o.value === fromLocId)} onChange={o => setFromLocId(o?.value ?? 0)} styles={sel} isSearchable={false} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">To Location</label><Select options={locOpts} value={locOpts.find(o => o.value === toLocId)} onChange={o => setToLocId(o?.value ?? 0)} styles={sel} isSearchable={false} /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Stock Group</label><Select options={grpOpts} value={grpOpts.find(o => o.value === groupId)} onChange={o => { setGroupId(o?.value ?? 0); setItemId(0); }} styles={sel} isSearchable /></div>
-            <div><label className="text-xs font-medium text-gray-600 block mb-1">Item</label><Select options={itemOpts} value={itemOpts.find(o => o.value === itemId)} onChange={o => setItemId(o?.value ?? 0)} styles={sel} isSearchable /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">From Location</label><Select options={locOpts} value={locOpts.find(o => o.value === fromLocId)} onChange={o => setFromLocId(o?.value ?? 0)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">To Location</label><Select options={locOpts} value={locOpts.find(o => o.value === toLocId)} onChange={o => setToLocId(o?.value ?? 0)} styles={sel} isSearchable={false} menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Stock Group</label><Select options={grpOpts} value={grpOpts.find(o => o.value === groupId)} onChange={o => { setGroupId(o?.value ?? 0); setItemId(0); }} styles={sel} isSearchable menuPortalTarget={document.body} menuPosition="fixed" /></div>
+            <div><label className="text-xs font-medium text-gray-600 block mb-1">Item</label><Select options={itemOpts} value={itemOpts.find(o => o.value === itemId)} onChange={o => setItemId(o?.value ?? 0)} styles={sel} isSearchable menuPortalTarget={document.body} menuPosition="fixed" /></div>
           </div>
           <div className="mt-3">
             <button onClick={handleSearch} disabled={loading} className="flex items-center gap-2 px-5 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg text-sm font-medium disabled:opacity-60"><Search size={15} /> {loading ? "Loading..." : "Show Report"}</button>

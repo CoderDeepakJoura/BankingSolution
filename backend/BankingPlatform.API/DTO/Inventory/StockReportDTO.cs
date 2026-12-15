@@ -177,3 +177,41 @@ public class TradingAccountGroupDTO
     public decimal TradeIncome { get; set; }
     public decimal ClosingStock { get; set; }
 }
+
+// ── Report 09: Location-wise Trading Account ──────────────────────────────────
+
+public class LocationTradingGroupDTO
+{
+    public int    GroupId          { get; set; }
+    public string GroupName        { get; set; } = "";
+    public decimal Opening         { get; set; }
+    public decimal Purchase        { get; set; }
+    public decimal PurchaseReturn  { get; set; }
+    public decimal Sale            { get; set; }
+    public decimal SaleReturn      { get; set; }
+    public decimal StockIn         { get; set; }   // adj-in / transfer-in
+    public decimal StockOut        { get; set; }   // issue / adj-out / transfer-out
+    public decimal Closing         { get; set; }
+}
+
+public class LocationTradingAccountDTO
+{
+    public List<LocationTradingGroupDTO> Groups { get; set; } = new();
+
+    // Totals
+    public decimal TotalOpening        { get; set; }
+    public decimal TotalPurchase       { get; set; }
+    public decimal TotalPurchaseReturn { get; set; }
+    public decimal NetPurchase         { get; set; }
+    public decimal TotalSale           { get; set; }
+    public decimal TotalSaleReturn     { get; set; }
+    public decimal NetSales            { get; set; }
+    public decimal TotalClosing        { get; set; }
+    public decimal TotalStockIn        { get; set; }
+    public decimal TotalStockOut       { get; set; }
+
+    // P&L
+    public decimal GrossProfit  { get; set; }
+    public decimal GrossLoss    { get; set; }
+    public decimal GrandTotal   { get; set; }
+}
