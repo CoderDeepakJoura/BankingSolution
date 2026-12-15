@@ -15,28 +15,19 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
-    version: "1.1.48",
+    version: "1.1.49",
     date: "2026-12-15",
     changes: [
-      { type: "improvement", text: "Minor updates and bug fixes" },
-    ],
-  },
-  {
-    version: "1.1.47",
-    date: "2026-12-15",
-    changes: [
-      { type: "new", text: "Inventory Reports: Closing Balance row added at the bottom of Item Wise Stock Register table, styled distinctly and included in PDF/Excel export" },
-      { type: "improvement", text: "All 9 inventory reports now show Society Name, Report Title, Period, Location, Group/Item and Valuation Method in PDF banner header and Excel export" },
-      { type: "new", text: "Location Trading Report added as a new inventory report page" },
+      { type: "new", text: "Item Wise Stock Register: Closing Balance row added at the bottom of the table, styled distinctly, and included in PDF/Excel export" },
+      { type: "improvement", text: "All 9 inventory reports now show Society Name, Report Title, Period, Location, Group/Item and Valuation Method in the PDF banner and Excel export header" },
+      { type: "new", text: "Location Trading Report: new inventory report page added" },
     ],
   },
   {
     version: "1.1.46",
-    date: "2026-12-15",
+    date: "2026-12-13",
     changes: [
-      { type: "new", text: "Inventory Reports: Closing Balance row added at the bottom of Item Wise Stock Register table, styled distinctly and included in PDF/Excel export" },
-      { type: "improvement", text: "All 9 inventory reports now show Society Name, Report Title, Period, Location, Group/Item and Valuation Method in PDF banner header and Excel export" },
-      { type: "new", text: "Location Trading Report added as a new inventory report page" },
+      { type: "improvement", text: "Minor updates and bug fixes" },
     ],
   },
   {
