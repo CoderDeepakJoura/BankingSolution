@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.57",
+    date: "2026-12-16",
+    changes: [
+      { type: "fix", text: "Inventory report Excel exports now correctly render all colours, fonts and borders — switched to xlsx-js-style which supports cell styling (standard xlsx silently strips styles)" },
+    ],
+  },
+  {
     version: "1.1.56",
     date: "2026-12-16",
     changes: [
