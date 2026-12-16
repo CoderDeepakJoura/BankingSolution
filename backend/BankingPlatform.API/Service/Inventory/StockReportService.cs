@@ -1284,6 +1284,7 @@ public class StockReportService
         decimal effectiveOpeningStockValue = groupDetail.Sum(g => g.GroupTotal.Opening.Amount);
         if (effectiveOpeningStockValue > 0) openingStockValue = effectiveOpeningStockValue;
         var closingByGroup = groupDetail.ToDictionary(g => g.GroupId, g => g.GroupTotal.Closing.Amount);
+        var openingByGroup  = groupDetail.ToDictionary(g => g.GroupId, g => g.GroupTotal.Opening.Amount);
 
         decimal totalPur = groupAggs.Values.Sum(a => a.pur);
         decimal totalPurRet = groupAggs.Values.Sum(a => a.purRet);
@@ -1295,14 +1296,12 @@ public class StockReportService
         decimal netPurchase = totalPur - totalPurRet;
         decimal netSales = totalSale - totalSaleRet;
 
-        decimal debitSubTotal = openingStockValue + netPurchase + totalExpOut;
-        decimal creditSubTotal = netSales + closingStockValue + totalIncIn;
-
-        decimal grossProfit = creditSubTotal > debitSubTotal ? creditSubTotal - debitSubTotal : 0;
-        decimal grossLoss = debitSubTotal > creditSubTotal ? debitSubTotal - creditSubTotal : 0;
-
-        decimal totalDebit = debitSubTotal + grossProfit;
-        decimal totalCredit = creditSubTotal + grossLoss;
+        // Also include groups that have opening/closing stock but no period transactions
+        foreach (var gd in groupDetail)
+        {
+            if (!groupAggs.ContainsKey(gd.GroupId))
+                groupAggs[gd.GroupId] = (0, 0, 0, 0, 0, 0);
+        }
 
         // Build group rows
         var groupRows = groupAggs
@@ -1310,9 +1309,11 @@ public class StockReportService
             {
                 groups.TryGetValue(kv.Key, out var gname);
                 closingByGroup.TryGetValue(kv.Key, out var cs);
+                openingByGroup.TryGetValue(kv.Key, out var os);
                 return new TradingAccountGroupDTO
                 {
                     GroupName = gname ?? "",
+                    OpeningStock = os,
                     Purchase = kv.Value.pur,
                     PurchaseReturn = kv.Value.purRet,
                     Sale = kv.Value.sale,
@@ -1325,23 +1326,126 @@ public class StockReportService
             .OrderBy(g => g.GroupName)
             .ToList();
 
+        // Location name + direct accounts
+        string locationName = "All Locations";
+        var directExpenses = new List<DirectAccountItemDTO>();
+        var directIncome   = new List<DirectAccountItemDTO>();
+        if (locationId > 0)
+        {
+            var loc = await _db.inventorylocation.AsNoTracking()
+                .FirstOrDefaultAsync(l => l.id == locationId && l.branchid == branchId);
+            if (loc != null)
+            {
+                locationName = loc.name;
+                (directExpenses, directIncome) = await GetDirectAccountAmountsAsync(
+                    branchId, loc, fromDate, toDate);
+            }
+        }
+
+        decimal totalDirectExp = directExpenses.Sum(x => x.Amount);
+        decimal totalDirectInc = directIncome.Sum(x => x.Amount);
+
+        // Recompute totals with direct accounts included
+        decimal debitSubTotalFinal  = openingStockValue + netPurchase + totalExpOut + totalDirectExp;
+        decimal creditSubTotalFinal = netSales + closingStockValue + totalIncIn + totalDirectInc;
+        decimal grossProfitFinal = creditSubTotalFinal > debitSubTotalFinal ? creditSubTotalFinal - debitSubTotalFinal : 0;
+        decimal grossLossFinal   = debitSubTotalFinal > creditSubTotalFinal ? debitSubTotalFinal - creditSubTotalFinal : 0;
+
         return new TradingAccountDTO
         {
+            LocationName = locationName,
             OpeningStockValue = openingStockValue,
             Purchase = totalPur,
             PurchaseReturn = totalPurRet,
             NetPurchase = netPurchase,
             TradeExpenses = totalExpOut,
-            GrossProfit = grossProfit,
+            DirectExpenses = directExpenses,
+            TotalDirectExpenses = totalDirectExp,
+            GrossProfit = grossProfitFinal,
             Sales = totalSale,
             SaleReturn = totalSaleRet,
             NetSales = netSales,
             TradeIncome = totalIncIn,
             ClosingStockValue = closingStockValue,
-            GrossLoss = grossLoss,
-            TotalDebit = totalDebit,
-            TotalCredit = totalCredit,
+            DirectIncome = directIncome,
+            TotalDirectIncome = totalDirectInc,
+            GrossLoss = grossLossFinal,
+            TotalDebit  = debitSubTotalFinal  + grossProfitFinal,
+            TotalCredit = creditSubTotalFinal + grossLossFinal,
             Groups = groupRows,
         };
+    }
+
+    private async Task<(List<DirectAccountItemDTO> expenses, List<DirectAccountItemDTO> income)>
+        GetDirectAccountAmountsAsync(int branchId, InventoryLocation loc, DateTime fromDate, DateTime toDate)
+    {
+        // Collect distinct non-null account IDs from the location
+        var expenseAccIds = new Dictionary<int, string>();
+        var incomeAccIds  = new Dictionary<int, string>();
+        int? roundoffId   = loc.roundoffaccid;
+
+        if (loc.loadingaccid.HasValue)       expenseAccIds.TryAdd(loc.loadingaccid.Value, "");
+        if (loc.salesmanaccid.HasValue)      expenseAccIds.TryAdd(loc.salesmanaccid.Value, "");
+        if (loc.otherdirectexpenseaccid.HasValue) expenseAccIds.TryAdd(loc.otherdirectexpenseaccid.Value, "");
+        if (loc.otherdirectincomeaccid.HasValue)  incomeAccIds.TryAdd(loc.otherdirectincomeaccid.Value, "");
+
+        var allAccIds = expenseAccIds.Keys.Concat(incomeAccIds.Keys).ToHashSet();
+        if (roundoffId.HasValue) allAccIds.Add(roundoffId.Value);
+        if (!allAccIds.Any()) return ([], []);
+
+        // Fetch GL entries for these accounts in the period
+        var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
+            .Where(e => e.BrId == branchId
+                     && allAccIds.Contains(e.AccountId)
+                     && e.ValueDate >= fromDate
+                     && e.ValueDate <= toDate
+                     && (e.EntryStatus == "V" || e.EntryStatus == "A"))
+            .ToListAsync();
+
+        // Fetch account names
+        var nameMap = await _db.accountmaster.AsNoTracking()
+            .Where(a => allAccIds.Contains(a.ID) && a.BranchId == branchId)
+            .ToDictionaryAsync(a => a.ID, a => a.AccountName ?? "");
+
+        // Sum Dr and Cr per account
+        var drByAcc = glEntries.Where(e => e.VoucherEntryType == "Dr")
+            .GroupBy(e => e.AccountId).ToDictionary(g => g.Key, g => g.Sum(e => e.VoucherAmount));
+        var crByAcc = glEntries.Where(e => e.VoucherEntryType == "Cr")
+            .GroupBy(e => e.AccountId).ToDictionary(g => g.Key, g => g.Sum(e => e.VoucherAmount));
+
+        var expenses = new List<DirectAccountItemDTO>();
+        var income   = new List<DirectAccountItemDTO>();
+
+        foreach (var id in expenseAccIds.Keys)
+        {
+            drByAcc.TryGetValue(id, out var dr);
+            crByAcc.TryGetValue(id, out var cr);
+            decimal net = Math.Round(dr - cr, 2);
+            if (net != 0)
+                expenses.Add(new DirectAccountItemDTO { Name = nameMap.GetValueOrDefault(id, $"Acc#{id}"), Amount = Math.Abs(net) });
+        }
+
+        foreach (var id in incomeAccIds.Keys)
+        {
+            drByAcc.TryGetValue(id, out var dr);
+            crByAcc.TryGetValue(id, out var cr);
+            decimal net = Math.Round(cr - dr, 2);
+            if (net != 0)
+                income.Add(new DirectAccountItemDTO { Name = nameMap.GetValueOrDefault(id, $"Acc#{id}"), Amount = Math.Abs(net) });
+        }
+
+        // Round-off: check net side
+        if (roundoffId.HasValue)
+        {
+            int rid = roundoffId.Value;
+            drByAcc.TryGetValue(rid, out var rDr);
+            crByAcc.TryGetValue(rid, out var rCr);
+            decimal rNet = Math.Round(rDr - rCr, 2);
+            string rName = nameMap.GetValueOrDefault(rid, "Round-off");
+            if (rNet > 0) expenses.Add(new DirectAccountItemDTO { Name = rName + " (Loss)", Amount = rNet });
+            else if (rNet < 0) income.Add(new DirectAccountItemDTO { Name = rName + " (Gain)", Amount = Math.Abs(rNet) });
+        }
+
+        return (expenses, income);
     }
 }

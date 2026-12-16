@@ -122,13 +122,21 @@ export interface LocationTradingAccount {
   grandTotal: number;
 }
 
+export interface DirectAccountItem {
+  name: string;
+  amount: number;
+}
+
 export interface TradingAccount {
+  locationName: string;
   // Debit side
   openingStockValue: number;
   purchase: number;
   purchaseReturn: number;
   netPurchase: number;
   tradeExpenses: number;
+  directExpenses: DirectAccountItem[];
+  totalDirectExpenses: number;
   grossProfit: number;
   // Credit side
   sales: number;
@@ -136,6 +144,8 @@ export interface TradingAccount {
   netSales: number;
   tradeIncome: number;
   closingStockValue: number;
+  directIncome: DirectAccountItem[];
+  totalDirectIncome: number;
   grossLoss: number;
   // Totals
   totalDebit: number;

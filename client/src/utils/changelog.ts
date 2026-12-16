@@ -15,6 +15,16 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.50",
+    date: "2026-12-16",
+    changes: [
+      { type: "improvement", text: "Trading Account: group-wise breakdown (Fertilizer, PDS, General etc.) now shown for Opening Stock, Purchases, Purchase Return, Sales, Sale Return and Closing Stock" },
+      { type: "new", text: "Trading Account: multi-select Location filter — leave empty for All Locations, or pick one or more locations to view separate Trading Accounts stacked side-by-side" },
+      { type: "new", text: "Trading Account: Direct Expenses (loading, freight, round-off loss) and Direct Income (other income, round-off gain) from location account links now appear on their respective sides" },
+      { type: "improvement", text: "All inventory report PDFs switched to white/light theme — white background, black text, light-grey column headers, thin borders and bold totals" },
+    ],
+  },
+  {
     version: "1.1.49",
     date: "2026-12-15",
     changes: [

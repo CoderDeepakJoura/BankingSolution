@@ -105,42 +105,48 @@ export function exportToPdf(config: ExportConfig): void {
   const pageWidth = doc.internal.pageSize.getWidth();
   const margin = 10;
 
-  // ── Colored banner header ─────────────────────────────────────────────────
+  // ── Light header ─────────────────────────────────────────────────────────
   const hasSubtitle = !!meta.subtitle;
   const hasFilter  = !!meta.filterSummary;
-  const bannerH = hasSubtitle ? (hasFilter ? 40 : 30) : (hasFilter ? 30 : 22);
+  const bannerH = hasSubtitle ? (hasFilter ? 42 : 32) : (hasFilter ? 32 : 24);
 
-  doc.setFillColor(15, 23, 42); // slate-950
+  // White/light background
+  doc.setFillColor(249, 250, 251); // gray-50
   doc.rect(0, 0, pageWidth, bannerH, "F");
 
-  // Line 1 — society / branch name (large bold white)
-  doc.setTextColor(255, 255, 255);
+  // Line 1 — society / branch name (slate-900, large bold)
+  doc.setTextColor(15, 23, 42); // slate-950
   doc.setFontSize(13);
   doc.setFont("helvetica", "bold");
-  doc.text(meta.title.toUpperCase(), pageWidth / 2, hasSubtitle ? 9 : 8, { align: "center" });
+  doc.text(meta.title.toUpperCase(), pageWidth / 2, hasSubtitle ? 10 : 9, { align: "center" });
 
-  // Line 2 — address (slate-400, small, only if present)
+  // Line 2 — address (slate-500, small, only if present)
   if (hasSubtitle) {
     doc.setFontSize(7.5);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(148, 163, 184);
-    doc.text(meta.subtitle!, pageWidth / 2, 16, { align: "center" });
+    doc.setTextColor(100, 116, 139); // slate-500
+    doc.text(meta.subtitle!, pageWidth / 2, 17, { align: "center" });
   }
 
-  // Line 3 — report title (slate-200, slightly larger bold)
-  const reportTitleY = hasSubtitle ? 24 : 16;
+  // Line 3 — report title (slate-700, slightly larger bold)
+  const reportTitleY = hasSubtitle ? 25 : 17;
   doc.setFontSize(9.5);
   doc.setFont("helvetica", "bold");
-  doc.setTextColor(226, 232, 240); // slate-200
+  doc.setTextColor(51, 65, 85); // slate-700
   doc.text(meta.reportTitle, pageWidth / 2, reportTitleY, { align: "center" });
 
-  // Line 4 — filter summary (slate-400, small, only if present)
+  // Line 4 — filter summary (slate-500, small, only if present)
   if (hasFilter) {
     doc.setFontSize(7.5);
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(148, 163, 184);
+    doc.setTextColor(100, 116, 139); // slate-500
     doc.text(meta.filterSummary!, pageWidth / 2, reportTitleY + 8, { align: "center" });
   }
+
+  // Thin bottom border on header
+  doc.setDrawColor(203, 213, 225); // slate-300
+  doc.setLineWidth(0.4);
+  doc.line(margin, bannerH, pageWidth - margin, bannerH);
 
   doc.setTextColor(0, 0, 0);
   let y = bannerH + 4;
@@ -253,12 +259,14 @@ export function exportToPdf(config: ExportConfig): void {
     margin: { left: margin, right: margin },
     columnStyles,
     headStyles: {
-      fillColor: [30, 41, 59],  // slate-800
-      textColor: [255, 255, 255],
+      fillColor: [241, 245, 249], // slate-100
+      textColor: [30, 41, 59],    // slate-800
       fontStyle: "bold",
       halign: "center",
       fontSize: 8,
       cellPadding: 2,
+      lineColor: [203, 213, 225], // slate-300
+      lineWidth: 0.3,
     },
     styles: { cellPadding: 1.5, fontSize: 8, overflow: "linebreak" },
     didDrawPage: (data) => {

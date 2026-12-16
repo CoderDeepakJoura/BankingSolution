@@ -141,8 +141,16 @@ public class StockRegisterRowDTO
     public bool IsOpening { get; set; }
 }
 
+public class DirectAccountItemDTO
+{
+    public string Name { get; set; } = "";
+    public decimal Amount { get; set; }
+}
+
 public class TradingAccountDTO
 {
+    public string LocationName { get; set; } = "All Locations";
+
     // Debit side
     public decimal OpeningStockValue { get; set; }
     public decimal Purchase { get; set; }
@@ -162,7 +170,14 @@ public class TradingAccountDTO
     public decimal TotalDebit { get; set; }
     public decimal TotalCredit { get; set; }
 
+    // Group-wise breakdown
     public List<TradingAccountGroupDTO> Groups { get; set; } = new();
+
+    // Direct accounts from inventory location settings
+    public List<DirectAccountItemDTO> DirectExpenses { get; set; } = new();
+    public List<DirectAccountItemDTO> DirectIncome   { get; set; } = new();
+    public decimal TotalDirectExpenses { get; set; }
+    public decimal TotalDirectIncome   { get; set; }
 }
 
 public class TradingAccountGroupDTO
