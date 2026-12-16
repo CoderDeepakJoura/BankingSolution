@@ -15,10 +15,17 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
-    version: "1.1.52",
+    version: "1.1.53",
     date: "2026-12-16",
     changes: [
       { type: "improvement", text: "Minor updates and bug fixes" },
+    ],
+  },
+  {
+    version: "1.1.52",
+    date: "2026-12-16",
+    changes: [
+      { type: "fix", text: "Inventory report What's New entry corrected: v1.1.51 now shows proper description of the print fix instead of the placeholder" },
     ],
   },
   {
