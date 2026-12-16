@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.56",
+    date: "2026-12-16",
+    changes: [
+      { type: "improvement", text: "Inventory report Excel exports redesigned — styled header band (dark title, blue report title), alternating row colours, right-aligned amount columns, inverted grand total row, row heights, and medium separator borders on subtotals" },
+    ],
+  },
+  {
     version: "1.1.55",
     date: "2026-12-16",
     changes: [
