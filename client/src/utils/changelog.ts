@@ -15,10 +15,18 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
-    version: "1.1.51",
+    version: "1.1.52",
     date: "2026-12-16",
     changes: [
       { type: "improvement", text: "Minor updates and bug fixes" },
+    ],
+  },
+  {
+    version: "1.1.51",
+    date: "2026-12-16",
+    changes: [
+      { type: "fix", text: "Inventory report Print: filter dropdowns, date pickers and action buttons are now hidden when printing — only the data table prints" },
+      { type: "fix", text: "Inventory report Print: blank leading page caused by full-screen wrapper removed; table header colours preserved with print-color-adjust" },
     ],
   },
   {
