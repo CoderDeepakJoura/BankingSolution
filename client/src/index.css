@@ -31,6 +31,10 @@
    This hides the sidebar, header, footer, and background decorations
    without needing to modify individual report components.
 ─────────────────────────────────────────────────────────────────────────── */
+
+/* .print-only elements are hidden on screen, visible only in print */
+.print-only { display: none; }
+
 @media print {
   @page {
     size: A4 landscape;
@@ -69,46 +73,63 @@
     background: white !important;
   }
 
-  /* Strip padding + min-height from the inner content wrapper */
+  /* Strip padding / min-height from the outer report wrapper (min-h-screen p-4 div) */
   #mainlayoutdiv > div {
     padding: 0 !important;
-    min-height: unset !important;
+    min-height: 0 !important;
+    height: auto !important;
     background: white !important;
   }
 
-  /* Let the max-width constrained inner container span full width */
+  /* Let all inner divs span full width */
   #mainlayoutdiv > div > div {
     max-width: none !important;
   }
 
-  /* Remove gradient/color backgrounds that print badly */
+  /* ── Hide UI chrome: gradient action header (1st child) ─────────────────── */
+  /* Every inventory/report page puts the gradient title+button bar first.    */
+  #mainlayoutdiv > div > div:first-child {
+    display: none !important;
+  }
+
+  /* ── Hide UI chrome: filter control card (2nd child) ───────────────────── */
+  /* Every report page puts the filter form card second.                       */
+  #mainlayoutdiv > div > div:nth-child(2) {
+    display: none !important;
+  }
+
+  /* ── Generic utility classes ─────────────────────────────────────────────── */
+  .no-print   { display: none !important; }
+  .print-only { display: block !important; visibility: visible !important; }
+
+  /* Remove page-level gradient backgrounds (bg-gradient-to-br wrappers) */
   * {
     background-image: none !important;
   }
 
-  /* Ensure backgrounds that carry content (e.g. table headers) still render */
-  th, .print\:bg-white {
+  /* Ensure solid background-colors on table headers/rows still render.       */
+  /* bg-red-600, bg-green-700, etc. use background-color (not image) so they  */
+  /* survive the rule above — but we still need color-adjust to force them.   */
+  table, thead, tbody, tfoot, th, td, tr {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
 
-  /* Tables: keep rows together, repeat headers on each page */
+  /* Tables: repeat header on every page, avoid splitting rows */
   table {
     page-break-inside: auto;
     width: 100% !important;
     border-collapse: collapse !important;
   }
 
-  thead {
-    display: table-header-group;
-  }
-
-  tfoot {
-    display: table-footer-group;
-  }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
 
   tr {
     page-break-inside: avoid;
     page-break-after: auto;
   }
+
+  /* Row-count footer text ("N rows") — no need in print */
+  .rows-count { display: none !important; }
 }
