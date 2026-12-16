@@ -4,7 +4,7 @@ import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState } from "../../../redux";
 import Swal from "sweetalert2";
-import { ArrowLeft, ArrowRightLeft, Search, Printer, FileSpreadsheet, FileText } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Search, FileSpreadsheet, FileText } from "lucide-react";
 import DatePicker from "../../../components/DatePicker";
 import { getSessionFromDate } from "../../../utils/sessionUtils";
 import commonservice from "../../../services/common/commonservice";
@@ -88,7 +88,7 @@ export default function TransferReport() {
           </div>
           <div className="ml-auto flex gap-2">
             {rows.length > 0 && (<>
-              <button onClick={() => window.print()} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><Printer size={14} /> Print</button>
+
               <button onClick={() => exportToPdf({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Stock Transfer Report", filterSummary, fileName: `transfer-report-${fromDate}-${toDate}`, landscape: true }, columns: [{ header: "Date" }, { header: "Voucher" }, { header: "From Location" }, { header: "To Location" }, { header: "Group" }, { header: "Item" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "WAC Cost", align: "right" }, { header: "Value", align: "right" }], rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileText size={14} /> PDF</button>
               <button onClick={() => exportToExcel({ meta: { title: branchTitle, subtitle: user.address, reportTitle: "Stock Transfer Report", filterSummary, fileName: `transfer-report-${fromDate}-${toDate}`, landscape: true }, columns: [{ header: "Date" }, { header: "Voucher" }, { header: "From Location" }, { header: "To Location" }, { header: "Group" }, { header: "Item" }, { header: "Unit" }, { header: "Qty", align: "right" }, { header: "WAC Cost", align: "right" }, { header: "Value", align: "right" }], rows: buildExportRows() })} className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"><FileSpreadsheet size={14} /> Excel</button>
             </>)}

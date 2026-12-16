@@ -4,7 +4,7 @@ import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { RootState } from "../../../redux";
 import Swal from "sweetalert2";
-import { ArrowLeft, TrendingUp, Search, Printer, FileSpreadsheet, FileText } from "lucide-react";
+import { ArrowLeft, TrendingUp, Search, FileSpreadsheet, FileText } from "lucide-react";
 import DatePicker from "../../../components/DatePicker";
 import { getSessionFromDate } from "../../../utils/sessionUtils";
 import commonservice from "../../../services/common/commonservice";
@@ -441,12 +441,7 @@ export default function TradingAccount() {
           <div className="ml-auto flex gap-2">
             {results.length > 0 && (
               <>
-                <button
-                  onClick={() => window.print()}
-                  className="flex items-center gap-1 px-3 py-1.5 bg-white/20 hover:bg-white/30 text-white rounded-lg text-xs"
-                >
-                  <Printer size={14} /> Print
-                </button>
+
                 <button
                   onClick={() => exportToPdf({
                     meta: { title: branchTitle, subtitle: user.address, reportTitle: "Trading Account", filterSummary, fileName: `trading-account-${fromDate}-${toDate}`, landscape: false },

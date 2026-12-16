@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.55",
+    date: "2026-12-16",
+    changes: [
+      { type: "improvement", text: "Inventory reports: Print button removed from all 9 report pages — use PDF export for a clean printable copy" },
+    ],
+  },
+  {
     version: "1.1.54",
     date: "2026-12-16",
     changes: [
