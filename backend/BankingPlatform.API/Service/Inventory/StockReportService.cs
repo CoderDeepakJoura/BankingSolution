@@ -782,16 +782,16 @@ public class StockReportService
             switch (v.VoucherSubType)
             {
                 case (int)Enums.VoucherSubType.StockPurchase:
-                    movsByItem[d.itemid] = m with { purQty = m.purQty + d.qty, purAmt = m.purAmt + d.netamount };
+                    movsByItem[d.itemid] = m with { purQty = m.purQty + d.qty, purAmt = m.purAmt + d.amount };
                     break;
                 case (int)Enums.VoucherSubType.StockPurchaseReturn:
-                    movsByItem[d.itemid] = m with { purRetQty = m.purRetQty + d.qty, purRetAmt = m.purRetAmt + d.netamount };
+                    movsByItem[d.itemid] = m with { purRetQty = m.purRetQty + d.qty, purRetAmt = m.purRetAmt + d.amount };
                     break;
                 case (int)Enums.VoucherSubType.StockSale:
-                    movsByItem[d.itemid] = m with { saleQty = m.saleQty + d.qty, saleAmt = m.saleAmt + d.netamount };
+                    movsByItem[d.itemid] = m with { saleQty = m.saleQty + d.qty, saleAmt = m.saleAmt + d.amount };
                     break;
                 case (int)Enums.VoucherSubType.StockSaleReturn:
-                    movsByItem[d.itemid] = m with { saleRetQty = m.saleRetQty + d.qty, saleRetAmt = m.saleRetAmt + d.netamount };
+                    movsByItem[d.itemid] = m with { saleRetQty = m.saleRetQty + d.qty, saleRetAmt = m.saleRetAmt + d.amount };
                     break;
                 case (int)Enums.VoucherSubType.StockAdjustmentIn:
                     movsByItem[d.itemid] = m with { inQty = m.inQty + d.qty, inAmt = m.inAmt + d.amount };
@@ -1261,13 +1261,13 @@ public class StockReportService
             switch (v.VoucherSubType)
             {
                 case (int)Enums.VoucherSubType.StockPurchase:
-                    groupAggs[gId] = agg with { pur = agg.pur + d.netamount }; break;
+                    groupAggs[gId] = agg with { pur = agg.pur + d.amount }; break;
                 case (int)Enums.VoucherSubType.StockPurchaseReturn:
-                    groupAggs[gId] = agg with { purRet = agg.purRet + d.netamount }; break;
+                    groupAggs[gId] = agg with { purRet = agg.purRet + d.amount }; break;
                 case (int)Enums.VoucherSubType.StockSale:
-                    groupAggs[gId] = agg with { sale = agg.sale + d.netamount }; break;
+                    groupAggs[gId] = agg with { sale = agg.sale + d.amount }; break;
                 case (int)Enums.VoucherSubType.StockSaleReturn:
-                    groupAggs[gId] = agg with { saleRet = agg.saleRet + d.netamount }; break;
+                    groupAggs[gId] = agg with { saleRet = agg.saleRet + d.amount }; break;
                 case (int)Enums.VoucherSubType.StockIssue:
                 case (int)Enums.VoucherSubType.StockAdjustmentOut:
                     groupAggs[gId] = agg with { expOut = agg.expOut + d.amount }; break;
@@ -1338,8 +1338,16 @@ public class StockReportService
             {
                 locationName = loc.name;
                 (directExpenses, directIncome) = await GetDirectAccountAmountsAsync(
-                    branchId, loc, fromDate, toDate);
+                    branchId, new[] { loc }, fromDate, toDate);
             }
+        }
+        else
+        {
+            var allLocs = await _db.inventorylocation.AsNoTracking()
+                .Where(l => l.branchid == branchId).ToListAsync();
+            if (allLocs.Any())
+                (directExpenses, directIncome) = await GetDirectAccountAmountsAsync(
+                    branchId, allLocs, fromDate, toDate);
         }
 
         decimal totalDirectExp = directExpenses.Sum(x => x.Amount);
@@ -1376,38 +1384,54 @@ public class StockReportService
         };
     }
 
+    // Accepts one or more locations so the same method works for single-location and All-Locations.
+    // Uses voucher.VoucherDate for the date filter instead of ValueDate, which can be null on GL entries.
     private async Task<(List<DirectAccountItemDTO> expenses, List<DirectAccountItemDTO> income)>
-        GetDirectAccountAmountsAsync(int branchId, InventoryLocation loc, DateTime fromDate, DateTime toDate)
+        GetDirectAccountAmountsAsync(int branchId, IEnumerable<InventoryLocation> locations, DateTime fromDate, DateTime toDate)
     {
-        // Collect distinct non-null account IDs from the location
-        var expenseAccIds = new Dictionary<int, string>();
-        var incomeAccIds  = new Dictionary<int, string>();
-        int? roundoffId   = loc.roundoffaccid;
+        var expenseAccIds = new HashSet<int>();
+        var incomeAccIds  = new HashSet<int>();
+        var roundoffIds   = new HashSet<int>();
 
-        if (loc.loadingaccid.HasValue)       expenseAccIds.TryAdd(loc.loadingaccid.Value, "");
-        if (loc.salesmanaccid.HasValue)      expenseAccIds.TryAdd(loc.salesmanaccid.Value, "");
-        if (loc.otherdirectexpenseaccid.HasValue) expenseAccIds.TryAdd(loc.otherdirectexpenseaccid.Value, "");
-        if (loc.otherdirectincomeaccid.HasValue)  incomeAccIds.TryAdd(loc.otherdirectincomeaccid.Value, "");
+        foreach (var loc in locations)
+        {
+            if (loc.loadingaccid.HasValue)            expenseAccIds.Add(loc.loadingaccid.Value);
+            if (loc.salesmanaccid.HasValue)           expenseAccIds.Add(loc.salesmanaccid.Value);
+            if (loc.otherdirectexpenseaccid.HasValue) expenseAccIds.Add(loc.otherdirectexpenseaccid.Value);
+            if (loc.otherdirectincomeaccid.HasValue)  incomeAccIds.Add(loc.otherdirectincomeaccid.Value);
+            if (loc.roundoffaccid.HasValue)           roundoffIds.Add(loc.roundoffaccid.Value);
+        }
 
-        var allAccIds = expenseAccIds.Keys.Concat(incomeAccIds.Keys).ToHashSet();
-        if (roundoffId.HasValue) allAccIds.Add(roundoffId.Value);
+        var allAccIds = expenseAccIds.Concat(incomeAccIds).Concat(roundoffIds).ToHashSet();
         if (!allAccIds.Any()) return ([], []);
 
-        // Fetch GL entries for these accounts in the period
+        // Get voucher IDs that have entries in these accounts within the period.
+        // Join with voucher table for a reliable date filter (ValueDate can be null on GL rows).
+        var validVoucherIds = await _db.vouchercreditdebitdetails.AsNoTracking()
+            .Where(e => e.BrId == branchId && allAccIds.Contains(e.AccountId))
+            .Join(_db.voucher.AsNoTracking().Where(v => v.BrID == branchId),
+                  e => e.VoucherID, v => v.Id,
+                  (e, v) => new { e.VoucherID, v.VoucherDate })
+            .Where(x => x.VoucherDate >= fromDate && x.VoucherDate <= toDate)
+            .Select(x => x.VoucherID)
+            .Distinct()
+            .ToListAsync();
+
+        if (!validVoucherIds.Any()) return ([], []);
+
         var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
             .Where(e => e.BrId == branchId
                      && allAccIds.Contains(e.AccountId)
-                     && e.ValueDate >= fromDate
-                     && e.ValueDate <= toDate
+                     && validVoucherIds.Contains(e.VoucherID)
                      && (e.EntryStatus == "V" || e.EntryStatus == "A"))
             .ToListAsync();
 
-        // Fetch account names
+        if (!glEntries.Any()) return ([], []);
+
         var nameMap = await _db.accountmaster.AsNoTracking()
             .Where(a => allAccIds.Contains(a.ID) && a.BranchId == branchId)
             .ToDictionaryAsync(a => a.ID, a => a.AccountName ?? "");
 
-        // Sum Dr and Cr per account
         var drByAcc = glEntries.Where(e => e.VoucherEntryType == "Dr")
             .GroupBy(e => e.AccountId).ToDictionary(g => g.Key, g => g.Sum(e => e.VoucherAmount));
         var crByAcc = glEntries.Where(e => e.VoucherEntryType == "Cr")
@@ -1416,7 +1440,7 @@ public class StockReportService
         var expenses = new List<DirectAccountItemDTO>();
         var income   = new List<DirectAccountItemDTO>();
 
-        foreach (var id in expenseAccIds.Keys)
+        foreach (var id in expenseAccIds)
         {
             drByAcc.TryGetValue(id, out var dr);
             crByAcc.TryGetValue(id, out var cr);
@@ -1425,7 +1449,7 @@ public class StockReportService
                 expenses.Add(new DirectAccountItemDTO { Name = nameMap.GetValueOrDefault(id, $"Acc#{id}"), Amount = Math.Abs(net) });
         }
 
-        foreach (var id in incomeAccIds.Keys)
+        foreach (var id in incomeAccIds)
         {
             drByAcc.TryGetValue(id, out var dr);
             crByAcc.TryGetValue(id, out var cr);
@@ -1434,10 +1458,8 @@ public class StockReportService
                 income.Add(new DirectAccountItemDTO { Name = nameMap.GetValueOrDefault(id, $"Acc#{id}"), Amount = Math.Abs(net) });
         }
 
-        // Round-off: check net side
-        if (roundoffId.HasValue)
+        foreach (var rid in roundoffIds)
         {
-            int rid = roundoffId.Value;
             drByAcc.TryGetValue(rid, out var rDr);
             crByAcc.TryGetValue(rid, out var rCr);
             decimal rNet = Math.Round(rDr - rCr, 2);

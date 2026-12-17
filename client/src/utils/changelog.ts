@@ -15,6 +15,15 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.58",
+    date: "2026-12-17",
+    changes: [
+      { type: "fix", text: "Trading Account & Stock Group Detail: Purchase, Sale, Purchase Return and Sale Return now show taxable amounts (ex-GST) — GST amounts remain in CGST/SGST ledger accounts in the Balance Sheet" },
+      { type: "fix", text: "Trading Account: Direct Expense and Direct Income accounts linked in Location Master now correctly appear — date filter was silently excluding all entries due to null ValueDate on GL rows" },
+      { type: "new", text: "Trading Account: All Locations view now includes aggregated Direct Expenses and Direct Income from all location-linked accounts without duplication" },
+    ],
+  },
+  {
     version: "1.1.57",
     date: "2026-12-16",
     changes: [
