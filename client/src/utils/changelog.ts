@@ -15,26 +15,33 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.59",
+    date: "2026-12-19",
+    changes: [
+      { type: "fix", text: "Trading Account: Direct Expenses and Direct Income linked to locations were still not appearing — now fixed and showing correctly" },
+    ],
+  },
+  {
     version: "1.1.58",
     date: "2026-12-17",
     changes: [
-      { type: "fix", text: "Trading Account & Stock Group Detail: Purchase, Sale, Purchase Return and Sale Return now show taxable amounts (ex-GST) — GST amounts remain in CGST/SGST ledger accounts in the Balance Sheet" },
-      { type: "fix", text: "Trading Account: Direct Expense and Direct Income accounts linked in Location Master now correctly appear — date filter was silently excluding all entries due to null ValueDate on GL rows" },
-      { type: "new", text: "Trading Account: All Locations view now includes aggregated Direct Expenses and Direct Income from all location-linked accounts without duplication" },
+      { type: "fix", text: "Trading Account & Stock Group Detail: Purchase, Sale and return values now show amounts before GST — GST amounts are shown separately in their own accounts" },
+      { type: "fix", text: "Trading Account: Direct Expense and Direct Income accounts set up in Location Master now appear correctly on the Trading Account" },
+      { type: "new", text: "Trading Account: When all locations are selected, Direct Expenses and Direct Income from all locations are now included in the combined view" },
     ],
   },
   {
     version: "1.1.57",
     date: "2026-12-16",
     changes: [
-      { type: "fix", text: "Inventory report Excel exports now correctly render all colours, fonts and borders — switched to xlsx-js-style which supports cell styling (standard xlsx silently strips styles)" },
+      { type: "fix", text: "Inventory report Excel exports: colours, fonts and borders now appear correctly — a previous library limitation was preventing them from showing" },
     ],
   },
   {
     version: "1.1.56",
     date: "2026-12-16",
     changes: [
-      { type: "improvement", text: "Inventory report Excel exports redesigned — styled header band (dark title, blue report title), alternating row colours, right-aligned amount columns, inverted grand total row, row heights, and medium separator borders on subtotals" },
+      { type: "improvement", text: "Inventory report Excel exports redesigned — coloured header with society name and report title, alternating row shading, amounts right-aligned, grand total row stands out in dark background, and clear separator lines above subtotals" },
     ],
   },
   {
@@ -48,7 +55,7 @@ export const changelog: VersionEntry[] = [
     version: "1.1.54",
     date: "2026-12-16",
     changes: [
-      { type: "fix", text: "Inventory report What's New entries cleaned up — proper descriptions for print fix now show in the What's New modal" },
+      { type: "fix", text: "Inventory report What's New descriptions corrected" },
     ],
   },
   {
@@ -56,7 +63,7 @@ export const changelog: VersionEntry[] = [
     date: "2026-12-16",
     changes: [
       { type: "fix", text: "Inventory report Print: filter dropdowns, date pickers and action buttons are now hidden when printing — only the data table prints" },
-      { type: "fix", text: "Inventory report Print: blank leading page removed; table header colours preserved in print output" },
+      { type: "fix", text: "Inventory report Print: blank first page no longer appears when printing" },
     ],
   },
   {
@@ -71,7 +78,7 @@ export const changelog: VersionEntry[] = [
     date: "2026-12-16",
     changes: [
       { type: "fix", text: "Inventory report Print: filter dropdowns, date pickers and action buttons are now hidden when printing — only the data table prints" },
-      { type: "fix", text: "Inventory report Print: blank leading page caused by full-screen wrapper removed; table header colours preserved with print-color-adjust" },
+      { type: "fix", text: "Inventory report Print: blank first page no longer appears when printing" },
     ],
   },
   {

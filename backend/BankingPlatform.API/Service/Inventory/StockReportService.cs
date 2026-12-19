@@ -1405,26 +1405,26 @@ public class StockReportService
         var allAccIds = expenseAccIds.Concat(incomeAccIds).Concat(roundoffIds).ToHashSet();
         if (!allAccIds.Any()) return ([], []);
 
-        // Get voucher IDs that have entries in these accounts within the period.
-        // Join with voucher table for a reliable date filter (ValueDate can be null on GL rows).
-        var validVoucherIds = await _db.vouchercreditdebitdetails.AsNoTracking()
+        // Step 1: load ALL GL entries for these account IDs (no date filter yet —
+        // ValueDate is nullable and unreliable on inventory/journal voucher GL rows).
+        var allGlForAccs = await _db.vouchercreditdebitdetails.AsNoTracking()
             .Where(e => e.BrId == branchId && allAccIds.Contains(e.AccountId))
-            .Join(_db.voucher.AsNoTracking().Where(v => v.BrID == branchId),
-                  e => e.VoucherID, v => v.Id,
-                  (e, v) => new { e.VoucherID, v.VoucherDate })
-            .Where(x => x.VoucherDate >= fromDate && x.VoucherDate <= toDate)
-            .Select(x => x.VoucherID)
-            .Distinct()
             .ToListAsync();
 
-        if (!validVoucherIds.Any()) return ([], []);
+        if (!allGlForAccs.Any()) return ([], []);
 
-        var glEntries = await _db.vouchercreditdebitdetails.AsNoTracking()
-            .Where(e => e.BrId == branchId
-                     && allAccIds.Contains(e.AccountId)
-                     && validVoucherIds.Contains(e.VoucherID)
-                     && (e.EntryStatus == "V" || e.EntryStatus == "A"))
-            .ToListAsync();
+        // Step 2: look up VoucherDate from the voucher table for those voucher IDs.
+        var vIdsFromGl = allGlForAccs.Select(e => e.VoucherID).Distinct().ToList();
+        var voucherDateMap = await _db.voucher.AsNoTracking()
+            .Where(v => vIdsFromGl.Contains(v.Id))
+            .ToDictionaryAsync(v => v.Id, v => v.VoucherDate);
+
+        // Step 3: filter to the period in memory — avoids LINQ join translation issues
+        // and EntryStatus quirks (some voucher types leave it null).
+        var glEntries = allGlForAccs
+            .Where(e => voucherDateMap.TryGetValue(e.VoucherID, out var vd)
+                     && vd >= fromDate && vd <= toDate)
+            .ToList();
 
         if (!glEntries.Any()) return ([], []);
 
