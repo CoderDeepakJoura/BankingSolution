@@ -76,6 +76,13 @@ const LoanAccountMaster: React.FC = () => {
   const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
   const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
 
+  const handleMemberBranchChange = (brId: number) => {
+    setMemberBranchId(brId);
+    setFormData((prev) => ({ ...prev, memberAccountNo: "", membershipNo: "" }));
+    setMemberDetails(null);
+    setMemberDetailsData({ memberName: "", gender: 0, dateOfBirth: "", mobileNo: "", emailId: "", addressLine1: "", relativeName: "" });
+  };
+
   // Member details (same structure as saving master)
   const [memberDetails, setMemberDetails] = useState<any>(null);
   const [memberDetailsData, setMemberDetailsData] = useState({
@@ -409,6 +416,7 @@ const LoanAccountMaster: React.FC = () => {
             membershipNo: resolvedMode === "membership" ? (acc.membershipNo ?? "") : "",
           }));
           setMemberDetails({ memberId: acc.memberId ?? 0, memberBranchId: acc.memberBranchId ?? 0 });
+          if (acc.memberBranchId) setMemberBranchId(acc.memberBranchId);
           setMemberDetailsData({
             memberName: acc.accountName ?? "",
             gender: acc.gender ?? 0,
@@ -1285,23 +1293,27 @@ const LoanAccountMaster: React.FC = () => {
                 )}
 
                 {/* Member Branch Selector */}
-                {!isEditMode && (
-                  <div className="space-y-2">
-                    <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
-                      <Building className="w-4 h-4 text-indigo-500" />
-                      Member Branch
-                    </label>
+                <div className="space-y-2">
+                  <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+                    <Building className="w-4 h-4 text-indigo-500" />
+                    Member Branch
+                  </label>
+                  {isEditMode ? (
+                    <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-sm text-gray-700">
+                      {branchOptions.find((o) => o.value === memberBranchId)?.label ?? "—"}
+                    </div>
+                  ) : (
                     <Select
                       options={branchOptions}
                       value={branchOptions.find((o) => o.value === memberBranchId) || null}
-                      onChange={(opt) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+                      onChange={(opt) => handleMemberBranchChange(opt?.value ?? user.branchid)}
                       placeholder="Select branch..."
                       styles={{ control: (b: any) => ({ ...b, cursor: "pointer" }), menuPortal: (b: any) => ({ ...b, zIndex: 9999 }) }}
                       menuPortalTarget={document.body}
                       menuPosition="fixed"
                     />
-                  </div>
-                )}
+                  )}
+                </div>
 
                 {/* Member A/C No. / Membership No. */}
                 <div className="space-y-2 md:col-span-3">

@@ -206,6 +206,9 @@ const FDAccountMaster = () => {
                 addressLine1: data.accountMasterDTO.addressLine || "",
                 relativeName: data.accountMasterDTO.relativeName || "",
               });
+              if (data.accountMasterDTO.memberBranchId) {
+                setMemberBranchId(data.accountMasterDTO.memberBranchId);
+              }
             }
             // Set FD Details or MIS Details based on account type
             if (data.fdAccountDetailDTO && data.fdAccountDetailDTO.length > 0) {
@@ -467,6 +470,16 @@ const FDAccountMaster = () => {
   );
   const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
   const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
+
+  const handleMemberBranchChange = (brId: number) => {
+    setMemberBranchId(brId);
+    setFormData((prev) => ({
+      ...prev,
+      accountMasterDTO: { ...prev.accountMasterDTO, memberAccountNo: "", membershipNo: "" },
+      memberDetails: null,
+    }));
+    setMemberDetailsData({ memberName: "", gender: 0, dateOfBirth: "", mobileNo: "", emailId: "", addressLine1: "", relativeName: "", memberId: 0, memberBranchId: 0 });
+  };
 
   // Form data
   const [formData, setFormData] = useState({
@@ -968,6 +981,9 @@ const FDAccountMaster = () => {
           addressLine1: data.accountMasterDTO.addressLine || "",
           relativeName: data.accountMasterDTO.relativeName || "",
         });
+        if (data.accountMasterDTO.memberBranchId) {
+          setMemberBranchId(data.accountMasterDTO.memberBranchId);
+        }
         // Load nominees
         if (data.accNomineeDTO && data.accNomineeDTO.length > 0) {
           setIsNomineeRequired(true);
@@ -2215,23 +2231,27 @@ const FDAccountMaster = () => {
           )}
 
           {/* Member Branch Selector */}
-          {!isEditMode && !addToExistingMode && (
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
-                <Building className="w-4 h-4 text-indigo-500" />
-                Member Branch
-              </label>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+              <Building className="w-4 h-4 text-indigo-500" />
+              Member Branch
+            </label>
+            {isEditMode || addToExistingMode ? (
+              <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-sm text-gray-700">
+                {branchOptions.find((o) => o.value === memberBranchId)?.label ?? "—"}
+              </div>
+            ) : (
               <Select
                 options={branchOptions}
                 value={branchOptions.find((o) => o.value === memberBranchId) || null}
-                onChange={(opt) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+                onChange={(opt) => handleMemberBranchChange(opt?.value ?? user.branchid)}
                 placeholder="Select branch..."
                 styles={{ control: (b: any) => ({ ...b, cursor: "pointer" }), menuPortal: (b: any) => ({ ...b, zIndex: 9999 }) }}
                 menuPortalTarget={document.body}
                 menuPosition="fixed"
               />
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Member Account/Membership Number — hidden in existing-account mode */}
           <div className={`space-y-2 md:col-span-3${addToExistingMode ? " hidden" : ""}`}>

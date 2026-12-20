@@ -103,6 +103,19 @@ const SavingAccountMaster = () => {
   const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
   const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
 
+  const handleMemberBranchChange = (brId: number) => {
+    setMemberBranchId(brId);
+    // Clear all member-related state so stale data from old branch doesn't linger
+    setFormData((prev) => ({
+      ...prev,
+      accountMasterDTO: { ...prev.accountMasterDTO, memberAccountNo: "", membershipNo: "" },
+      memberDetails: null,
+    }));
+    setMemberDetailsData({ memberName: "", gender: 0, dateOfBirth: "", mobileNo: "", emailId: "", addressLine1: "", relativeName: "" });
+    setPictureFile(null);
+    setSignatureFile(null);
+  };
+
   // Input mode toggler
   const [inputMode, setInputMode] = useState<"account" | "membership">(
     "account"
@@ -675,6 +688,9 @@ const SavingAccountMaster = () => {
                 addressLine1: data.accountMasterDTO.addressLine || "",
                 relativeName: data.accountMasterDTO.relativeName || "",
               });
+              if (data.accountMasterDTO.memberBranchId) {
+                setMemberBranchId(data.accountMasterDTO.memberBranchId);
+              }
             }
 
             // Set joint account holders
@@ -1339,23 +1355,27 @@ const SavingAccountMaster = () => {
           )}
 
           {/* Member Branch Selector */}
-          {!isEditMode && (
-            <div className="space-y-2">
-              <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
-                <Building className="w-4 h-4 text-indigo-500" />
-                Member Branch
-              </label>
+          <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+              <Building className="w-4 h-4 text-indigo-500" />
+              Member Branch
+            </label>
+            {isEditMode ? (
+              <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-sm text-gray-700">
+                {branchOptions.find((o) => o.value === memberBranchId)?.label ?? "—"}
+              </div>
+            ) : (
               <Select
                 options={branchOptions}
                 value={branchOptions.find((o) => o.value === memberBranchId) || null}
-                onChange={(opt) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+                onChange={(opt) => handleMemberBranchChange(opt?.value ?? user.branchid)}
                 placeholder="Select branch..."
                 styles={{ control: (b: any) => ({ ...b, cursor: "pointer" }), menuPortal: (b: any) => ({ ...b, zIndex: 9999 }) }}
                 menuPortalTarget={document.body}
                 menuPosition="fixed"
               />
-            </div>
-          )}
+            )}
+          </div>
 
           {/* Member Account/Membership Number */}
           <div className="space-y-2 md:col-span-3">

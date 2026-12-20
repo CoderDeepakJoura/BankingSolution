@@ -15,6 +15,13 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.64",
+    date: "2026-12-20",
+    changes: [
+      { type: "improvement", text: "fix: reset member state on branch change + read-only display in edit mode" },
+    ],
+  },
+  {
     version: "1.1.63",
     date: "2026-12-20",
     changes: [

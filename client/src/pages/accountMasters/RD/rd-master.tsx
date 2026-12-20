@@ -450,6 +450,16 @@ const RDAccountMaster = () => {
   const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
   const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
 
+  const handleMemberBranchChange = (brId: number) => {
+    setMemberBranchId(brId);
+    setFormData((prev) => ({
+      ...prev,
+      accountMasterDTO: { ...prev.accountMasterDTO, memberAccountNo: "", membershipNo: "" },
+      memberDetails: null,
+    }));
+    setMemberDetailsData({ memberName: "", gender: 0, dateOfBirth: "", mobileNo: "", emailId: "", addressLine1: "", relativeName: "", memberId: 0, memberBranchId: 0 });
+  };
+
   // ─── Auto-Debit ────────────────────────────────────────────
   const [enableAutoDebit,      setEnableAutoDebit]      = useState(false);
   const [autoDebitSavingAccId, setAutoDebitSavingAccId] = useState(0);
@@ -767,6 +777,10 @@ useEffect(() => {
             memberBranchId: acc.memberBranchId || 0,
 
           });
+
+          if (acc.memberBranchId) {
+            setMemberBranchId(acc.memberBranchId);
+          }
 
         }
 
@@ -3334,25 +3348,28 @@ useEffect(() => {
 
           {/* Member Branch Selector */}
 
-          {!isEditMode && (
+          <div className="space-y-2">
 
-            <div className="space-y-2">
+            <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
 
-              <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+              <Building className="w-4 h-4 text-indigo-500" />
 
-                <Building className="w-4 h-4 text-indigo-500" />
+              Member Branch
 
-                Member Branch
+            </label>
 
-              </label>
-
+            {isEditMode ? (
+              <div className="px-3 py-2 bg-gray-50 border border-gray-200 rounded-md text-sm text-gray-700">
+                {branchOptions.find((o) => o.value === memberBranchId)?.label ?? "—"}
+              </div>
+            ) : (
               <Select
 
                 options={branchOptions}
 
                 value={branchOptions.find((o) => o.value === memberBranchId) || null}
 
-                onChange={(opt: any) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+                onChange={(opt: any) => handleMemberBranchChange(opt?.value ?? user.branchid)}
 
                 placeholder="Select branch..."
 
@@ -3363,10 +3380,9 @@ useEffect(() => {
                 menuPosition="fixed"
 
               />
+            )}
 
-            </div>
-
-          )}
+          </div>
 
           {/* Member Account / Membership Number */}
 
