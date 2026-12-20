@@ -287,7 +287,7 @@ const SavingWithdrawalVoucher: React.FC = () => {
       .finally(() => setLedgerLoading(false));
   }, [voucherData.accountId, destBrId]);
 
-  const [allBranches, setAllBranches] = useState<{ value: number; label: string }[]>([]);
+  const [allBranches, setAllBranches] = useState<{ value: number; label: string; isHO: boolean }[]>([]);
 
   useEffect(() => {
     if (!user.isMainBranch) {
@@ -296,8 +296,8 @@ const SavingWithdrawalVoucher: React.FC = () => {
           if (res.success) {
             setAllBranches(
               (res.branches ?? [])
-                .filter((b: any) => b.id !== user.branchid && !b.isMainBranch)
-                .map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}` }))
+                .filter((b: any) => b.id !== user.branchid)
+                .map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}`, isHO: !!b.isMainBranch }))
             );
           }
         });
@@ -527,7 +527,11 @@ const SavingWithdrawalVoucher: React.FC = () => {
           narration: voucherData.narration || undefined,
           voucherDate: voucherData.voucherDate,
           workingDate: user.workingdate ?? voucherData.voucherDate,
-          flowType: user.isMainBranch ? "HOToBranch" : "BranchToBranch",
+          flowType: user.isMainBranch
+            ? "HOToBranch"
+            : allBranches.find((b) => b.value === destBrId)?.isHO
+              ? "BranchToHO"
+              : "BranchToBranch",
         });
       } else {
         // Regular Saving Withdrawal

@@ -13,6 +13,9 @@ namespace BankingPlatform.Infrastructure.Models.Salary
         public DateTime processdate { get; set; }
         public int sessionid { get; set; }
         public int processedby { get; set; }
+        public string status { get; set; } = "Processed";   // Processed | VoucherPosted
+        public int? voucherid { get; set; }
+        public DateTime? voucherdate { get; set; }
     }
 
     public class MonthlySalaryEmpDetail
@@ -38,5 +41,6 @@ namespace BankingPlatform.Infrastructure.Models.Salary
         public int compid { get; set; }
         public decimal amount { get; set; }
         public short isdeduction { get; set; } = 0;
+        public short isemployercontribution { get; set; } = 0;
     }
 }

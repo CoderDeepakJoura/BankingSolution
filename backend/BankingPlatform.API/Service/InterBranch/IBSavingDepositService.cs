@@ -32,10 +32,12 @@ namespace BankingPlatform.API.Service.InterBranch
             if (dto.DestBrId == dto.BrId)
                 return (false, "Destination branch cannot be the same as originating branch.", 0);
 
-            string flowType = dto.FlowType == "HOToBranch" ? "HOToBranch" : "BranchToBranch";
+            string flowType = dto.FlowType == "HOToBranch" ? "HOToBranch"
+                           : dto.FlowType == "BranchToHO"  ? "BranchToHO"
+                           : "BranchToBranch";
             int subType = flowType == "HOToBranch"
                 ? (int)Enums.VoucherSubType.IBHOSavDepStep1
-                : (int)Enums.VoucherSubType.IBBrSavDepStep1;
+                : (int)Enums.VoucherSubType.IBBrSavDepStep1; // BranchToBranch and BranchToHO share Step1 subtype
 
             var refAcc = await _context.otherbranchaccounts
                 .FirstOrDefaultAsync(x => x.BrId == dto.BrId && x.AccId == dto.CrAccId);
@@ -432,8 +434,8 @@ namespace BankingPlatform.API.Service.InterBranch
             await _context.vouchersavingdetail.AddAsync(savingDetail);
             await _context.SaveChangesAsync();
 
-            // For BranchToBranch: only mark Completed when both Step 2 (HO) and Step 3 (dest) are done.
-            // If HO hasn't settled yet, use "BranchCompleted" so HO can still see and act on it.
+            // BranchToHO has no Step 2 (HO is the destination) → always Completed.
+            // BranchToBranch: only Completed when Step 2 (HO settle) is also done.
             ibRecord.Status = (ibRecord.FlowType == "BranchToBranch" && !ibRecord.Step2VoucherId.HasValue)
                 ? "BranchCompleted"
                 : "Completed";
@@ -464,10 +466,12 @@ namespace BankingPlatform.API.Service.InterBranch
             if (dto.DestBrId == dto.BrId)
                 return (false, "Destination branch cannot be the same as originating branch.", 0);
 
-            string flowType = dto.FlowType == "HOToBranch" ? "HOToBranch" : "BranchToBranch";
+            string flowType = dto.FlowType == "HOToBranch" ? "HOToBranch"
+                           : dto.FlowType == "BranchToHO"  ? "BranchToHO"
+                           : "BranchToBranch";
             int subType = flowType == "HOToBranch"
                 ? (int)Enums.VoucherSubType.IBHOSavWdlStep1
-                : (int)Enums.VoucherSubType.IBBrSavWdlStep1;
+                : (int)Enums.VoucherSubType.IBBrSavWdlStep1; // BranchToBranch and BranchToHO share Step1 subtype
 
             // For withdrawal: DrAccId = IB-Ref (must be in otherbranchaccounts), CrAccId = Cash
             var refAcc = await _context.otherbranchaccounts
@@ -928,6 +932,7 @@ namespace BankingPlatform.API.Service.InterBranch
             await _context.vouchersavingdetail.AddAsync(savingDetail);
             await _context.SaveChangesAsync();
 
+            // BranchToHO has no Step 2 → always Completed.
             ibRecord.Status = (ibRecord.FlowType == "BranchToBranch" && !ibRecord.Step2VoucherId.HasValue)
                 ? "BranchCompleted"
                 : "Completed";
@@ -946,6 +951,92 @@ namespace BankingPlatform.API.Service.InterBranch
             await _context.SaveChangesAsync();
             await transaction.CommitAsync();
             return (true, "Inter-branch withdrawal completed. Saving account debited successfully.");
+        }
+
+        // ── BranchToHO — Deposit final step at HO ─────────────────────────────────
+        // Dr: HO's ref account for the source branch (otherbranchaccounts[HO, sourceBrId])
+        // Cr: Customer saving account at HO
+        // Subtype: IBBrToHOSavDepFinal
+        private async Task<(bool success, string message)> CreateBranchToHODepositFinalAsync(int ibVoucherId, IBSavingDepositStep3DTO dto)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var ibRecord = await _context.interbranchvoucher
+                    .FromSqlInterpolated($"SELECT * FROM interbranchvoucher WHERE id = {ibVoucherId} FOR UPDATE")
+                    .FirstOrDefaultAsync();
+                if (ibRecord == null) return (false, "Inter-branch voucher not found.");
+                if (ibRecord.Step3VoucherId.HasValue) return (false, "This voucher has already been completed.");
+
+                int hoBrId = dto.DestBrId; // HO is the destination
+
+                // Dr: HO's ref account for the source branch
+                var drMapping = await _context.otherbranchaccounts
+                    .FirstOrDefaultAsync(x => x.BrId == hoBrId && x.OtherBrId == ibRecord.FromBrId);
+                if (drMapping == null)
+                    return (false, "No reference account configured at HO for the source branch.");
+
+                var drAcc = await _context.accountmaster
+                    .FirstOrDefaultAsync(x => x.ID == drMapping.AccId && x.BranchId == hoBrId);
+                if (drAcc == null) return (false, "Source-branch reference account not found at HO.");
+
+                var crAcc = await _context.accountmaster
+                    .FirstOrDefaultAsync(x => x.ID == ibRecord.DestAccId && x.BranchId == hoBrId);
+                if (crAcc == null) return (false, "Destination saving account not found at HO.");
+
+                return await WriteFinalVoucherAsync(ibRecord, hoBrId, drMapping.AccId, drAcc.AccountName,
+                    ibRecord.DestAccId, crAcc.AccountName,
+                    (int)Enums.VoucherSubType.IBBrToHOSavDepFinal, dto.WorkingDate, dto.UserId,
+                    transaction, dto.Narration);
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return (false, ex.Message ?? "An error occurred while completing the inter-branch deposit.");
+            }
+        }
+
+        // ── BranchToHO — Withdrawal final step at HO ──────────────────────────────
+        // Dr: Customer saving account at HO, Cr: HO's ref account for the source branch
+        // Subtype: IBBrToHOSavWdlFinal
+        private async Task<(bool success, string message)> CreateBranchToHOWithdrawalFinalAsync(int ibVoucherId, IBSavingDepositStep3DTO dto)
+        {
+            using var transaction = await _context.Database.BeginTransactionAsync();
+            try
+            {
+                var ibRecord = await _context.interbranchvoucher
+                    .FromSqlInterpolated($"SELECT * FROM interbranchvoucher WHERE id = {ibVoucherId} FOR UPDATE")
+                    .FirstOrDefaultAsync();
+                if (ibRecord == null) return (false, "Inter-branch voucher not found.");
+                if (ibRecord.Step3VoucherId.HasValue) return (false, "This voucher has already been completed.");
+
+                int hoBrId = dto.DestBrId;
+
+                // Cr: HO's ref account for source branch (withdrawal: customer is Dr)
+                var crMapping = await _context.otherbranchaccounts
+                    .FirstOrDefaultAsync(x => x.BrId == hoBrId && x.OtherBrId == ibRecord.FromBrId);
+                if (crMapping == null)
+                    return (false, "No reference account configured at HO for the source branch.");
+
+                var crAcc = await _context.accountmaster
+                    .FirstOrDefaultAsync(x => x.ID == crMapping.AccId && x.BranchId == hoBrId);
+                if (crAcc == null) return (false, "Source-branch reference account not found at HO.");
+
+                var drAcc = await _context.accountmaster
+                    .FirstOrDefaultAsync(x => x.ID == ibRecord.DestAccId && x.BranchId == hoBrId);
+                if (drAcc == null) return (false, "Destination saving account not found at HO.");
+
+                return await WriteWithdrawalFinalVoucherAsync(ibRecord, hoBrId,
+                    ibRecord.DestAccId, drAcc.AccountName,
+                    crMapping.AccId, crAcc.AccountName,
+                    (int)Enums.VoucherSubType.IBBrToHOSavWdlFinal, dto.WorkingDate, dto.UserId,
+                    transaction, dto.Narration);
+            }
+            catch (Exception ex)
+            {
+                await transaction.RollbackAsync();
+                return (false, ex.Message ?? "An error occurred while completing the inter-branch withdrawal.");
+            }
         }
 
         // ── Dispatch wrappers ──────────────────────────────────────────────────────
@@ -977,10 +1068,14 @@ namespace BankingPlatform.API.Service.InterBranch
             {
                 "IBSavingDeposit" => ibRecord.FlowType == "HOToBranch"
                     ? await CreateHOFinalStepAsync(ibVoucherId, dto)
-                    : await CreateBranchFinalStepAsync(ibVoucherId, dto),
+                    : ibRecord.FlowType == "BranchToHO"
+                        ? await CreateBranchToHODepositFinalAsync(ibVoucherId, dto)
+                        : await CreateBranchFinalStepAsync(ibVoucherId, dto),
                 "IBSavingWithdrawal" => ibRecord.FlowType == "HOToBranch"
                     ? await CreateWithdrawalHOFinalStepAsync(ibVoucherId, dto)
-                    : await CreateWithdrawalBranchFinalStepAsync(ibVoucherId, dto),
+                    : ibRecord.FlowType == "BranchToHO"
+                        ? await CreateBranchToHOWithdrawalFinalAsync(ibVoucherId, dto)
+                        : await CreateWithdrawalBranchFinalStepAsync(ibVoucherId, dto),
                 _ => (false, $"No completion handler for voucher type '{ibRecord.VoucherType}'."),
             };
         }

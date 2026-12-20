@@ -44,6 +44,7 @@ namespace BankingPlatform.API.Service.Salary
                 EsicAccountNo = x.esicaccountno,
                 LastIncrementDate = x.lastincrementdate.HasValue ? x.lastincrementdate.Value.ToString("yyyy-MM-dd") : null,
                 SavingAccountId = x.savingaccountid,
+                SavingAccountBranchId = x.savingaccountbranchid,
                 EducationQual = edu,
                 LeaveAllotments = leaves.Select(l => new EmployeeLeaveAllotmentDTO
                 {
@@ -152,6 +153,7 @@ namespace BankingPlatform.API.Service.Salary
             entity.esicaccountno = dto.EsicAccountNo?.Trim();
             entity.lastincrementdate = ParseDateNullable(dto.LastIncrementDate);
             entity.savingaccountid = dto.SavingAccountId;
+            entity.savingaccountbranchid = dto.SavingAccountBranchId;
             entity.educationqual = dto.EducationQual.Count > 0
                 ? JsonSerializer.Serialize(dto.EducationQual) : null;
 
@@ -209,6 +211,7 @@ namespace BankingPlatform.API.Service.Salary
                 entity.esicaccountno = dto.EsicAccountNo?.Trim();
                 entity.lastincrementdate = ParseDateNullable(dto.LastIncrementDate);
                 entity.savingaccountid = dto.SavingAccountId;
+                entity.savingaccountbranchid = dto.SavingAccountBranchId;
                 entity.educationqual = dto.EducationQual.Count > 0
                     ? JsonSerializer.Serialize(dto.EducationQual) : null;
 

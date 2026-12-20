@@ -1,5 +1,6 @@
 using BankingPlatform.API.DTO.Salary;
 using BankingPlatform.Infrastructure.Models;
+using BankingPlatform.Infrastructure.Models.Salary;
 
 namespace BankingPlatform.API.Service.Salary
 {
@@ -23,19 +24,29 @@ namespace BankingPlatform.API.Service.Salary
 
         public async Task<List<SalaryVoucherDropdownDTO>> GetVouchersAsync(int branchId, string month)
         {
-            DateTime firstOfMonth = DateTime.TryParse(month, out var m) ? m : DateTime.Today;
-            firstOfMonth = new DateTime(firstOfMonth.Year, firstOfMonth.Month, 1);
-
-            return await _db.monthlysalary.AsNoTracking()
-                .Where(x => x.branchid == branchId && x.salarymonth == firstOfMonth)
-                .OrderBy(x => x.id)
-                .Select(x => new SalaryVoucherDropdownDTO
-                {
-                    Id = x.id,
-                    Label = $"on Date {x.processdate:dd/MM/yyyy}  Vno = {x.id}",
-                    SalaryMonth = x.salarymonth.ToString("yyyy-MM-dd"),
-                })
+            // Group by month — each distinct posted month becomes one dropdown entry.
+            // Use voucherid != null as the "posted" indicator (more reliable than status column).
+            var rows = await _db.monthlysalary.AsNoTracking()
+                .Where(x => x.branchid == branchId && x.voucherid != null)
+                .Select(x => new { x.id, x.salarymonth, x.voucherid })
                 .ToListAsync();
+
+            if (!string.IsNullOrWhiteSpace(month) && DateTime.TryParse(month, out var m))
+            {
+                var firstOfMonth = new DateTime(m.Year, m.Month, 1);
+                rows = rows.Where(x => x.salarymonth.Year == firstOfMonth.Year && x.salarymonth.Month == firstOfMonth.Month).ToList();
+            }
+
+            return rows
+                .GroupBy(x => new { x.salarymonth.Year, x.salarymonth.Month })
+                .OrderByDescending(g => g.Key.Year).ThenByDescending(g => g.Key.Month)
+                .Select(g => new SalaryVoucherDropdownDTO
+                {
+                    Id = g.Min(x => x.id),
+                    Label = new DateTime(g.Key.Year, g.Key.Month, 1).ToString("MMMM yyyy"),
+                    SalaryMonth = new DateTime(g.Key.Year, g.Key.Month, 1).ToString("yyyy-MM-dd"),
+                })
+                .ToList();
         }
 
         // ── PF Statement ──────────────────────────────────────────────────────
@@ -643,7 +654,7 @@ namespace BankingPlatform.API.Service.Salary
             var (branchName, _) = await GetBranchInfoAsync(branchId);
 
             var vouchers = await _db.monthlysalary.AsNoTracking()
-                .Where(x => x.branchid == branchId)
+                .Where(x => x.branchid == branchId && x.status == "VoucherPosted")
                 .OrderByDescending(x => x.salarymonth)
                 .ToListAsync();
 
@@ -725,6 +736,151 @@ namespace BankingPlatform.API.Service.Salary
                 .Select(m => $"{m.Year}-{m.Month:D2}-01")
                 .Distinct()
                 .ToList();
+        }
+
+        // ── Pay Slip ──────────────────────────────────────────────────────────
+
+        public async Task<PaySlipDTO> GetPaySlipAsync(PaySlipRequestDTO req)
+        {
+            var (branchName, branchAddress) = await GetBranchInfoAsync(req.BranchId);
+
+            var branch = await _db.branchmaster.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.id == req.BranchId);
+
+            // Resolve the monthlysalary header for this employee + month
+            MonthlySalary voucher;
+            if (!string.IsNullOrWhiteSpace(req.SalaryMonth) && DateTime.TryParse(req.SalaryMonth, out var sm))
+            {
+                var firstOfMonth = new DateTime(sm.Year, sm.Month, 1);
+                voucher = await _db.monthlysalary.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.branchid == req.BranchId
+                        && x.salarymonth.Year == firstOfMonth.Year
+                        && x.salarymonth.Month == firstOfMonth.Month
+                        && x.voucherid != null)
+                    ?? throw new KeyNotFoundException("No posted salary found for the selected month.");
+            }
+            else if (req.SalaryVoucherId > 0)
+            {
+                voucher = await _db.monthlysalary.AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.id == req.SalaryVoucherId && x.branchid == req.BranchId)
+                    ?? throw new KeyNotFoundException("Salary voucher not found.");
+            }
+            else throw new KeyNotFoundException("No salary month or voucher ID provided.");
+
+            var emp = await _db.employeemaster.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.id == req.EmpId && x.branchid == req.BranchId)
+                ?? throw new KeyNotFoundException("Employee not found.");
+
+            var desig = emp.designationid > 0
+                ? await _db.employeedesignation.AsNoTracking()
+                    .Where(x => x.id == emp.designationid && x.branchid == req.BranchId)
+                    .Select(x => x.description).FirstOrDefaultAsync() ?? ""
+                : "";
+
+            // Find this employee's detail row in any header for this branch+month
+            var firstOfVoucherMonth = new DateTime(voucher.salarymonth.Year, voucher.salarymonth.Month, 1);
+            var headerIds = await _db.monthlysalary.AsNoTracking()
+                .Where(x => x.branchid == req.BranchId
+                    && x.salarymonth.Year == firstOfVoucherMonth.Year
+                    && x.salarymonth.Month == firstOfVoucherMonth.Month)
+                .Select(x => x.id).ToListAsync();
+
+            var empDetail = await _db.monthlysalaryempdetail.AsNoTracking()
+                .FirstOrDefaultAsync(x => headerIds.Contains(x.monthlysalaryid)
+                    && x.empid == req.EmpId && x.branchid == req.BranchId)
+                ?? throw new KeyNotFoundException("Salary detail not found for this employee in the selected month.");
+
+            var compDetails = await _db.monthlysalarycompdetail.AsNoTracking()
+                .Where(x => x.monthlysalaryempid == empDetail.id && x.branchid == req.BranchId)
+                .ToListAsync();
+
+            var compIds  = compDetails.Select(x => x.compid).Distinct().ToList();
+            var compsMap = await _db.salarycomponent.AsNoTracking()
+                .Where(x => x.branchid == req.BranchId && compIds.Contains(x.id))
+                .ToDictionaryAsync(x => x.id);
+
+            // attendance for the month
+            var attMonth   = new DateTime(voucher.salarymonth.Year, voucher.salarymonth.Month, 1);
+            var attendance = await _db.employeeattendance.AsNoTracking()
+                .FirstOrDefaultAsync(x => x.branchid == req.BranchId && x.empid == req.EmpId
+                    && x.attmonth.Year == attMonth.Year && x.attmonth.Month == attMonth.Month);
+
+            int daysInMonth = DateTime.DaysInMonth(voucher.salarymonth.Year, voucher.salarymonth.Month);
+
+            var earnings    = new List<PaySlipComponentDTO>();
+            var deductions  = new List<PaySlipComponentDTO>();
+            var erContribs  = new List<PaySlipComponentDTO>();
+
+            foreach (var cd in compDetails.OrderBy(c =>
+                compsMap.TryGetValue(c.compid, out var comp) ? comp.seqno : 999))
+            {
+                if (!compsMap.TryGetValue(cd.compid, out var c)) continue;
+                if (cd.amount == 0) continue;
+
+                var item = new PaySlipComponentDTO
+                    { Name = c.description, Alias = c.alias, Amount = cd.amount };
+
+                if (cd.isemployercontribution == 1)
+                    erContribs.Add(item);
+                else if (cd.isdeduction == 1)
+                    deductions.Add(item);
+                else
+                    earnings.Add(item);
+            }
+
+            decimal totalEmployerCost = erContribs.Sum(x => x.Amount);
+
+            return new PaySlipDTO
+            {
+                BranchName          = branchName,
+                BranchAddress       = branchAddress,
+                BranchGstNo         = branch?.branchmaster_gstino ?? "",
+                EmpName             = $"{emp.firstname} {emp.lastname}".Trim(),
+                EmpCode             = emp.code,
+                Designation         = desig,
+                Department          = "",
+                JoiningDate         = emp.joiningdate.ToString("dd/MM/yyyy"),
+                PfAccountNo         = emp.pfaccountno ?? "",
+                UanNo               = emp.uanno ?? "",
+                EsicAccountNo       = emp.esicaccountno ?? "",
+                SalaryMonth         = FmtMonth(voucher.salarymonth),
+                DaysInMonth         = daysInMonth,
+                WorkingDays         = daysInMonth,
+                LwpDays             = attendance?.lwp ?? 0,
+                ElDays              = attendance?.el ?? 0,
+                ClDays              = attendance?.cl ?? 0,
+                MlslDays            = attendance?.mlsl ?? 0,
+                Earnings            = earnings,
+                Deductions          = deductions,
+                EmployerContributions = erContribs,
+                TotalGross          = empDetail.totalgross,
+                TotalDeduction      = empDetail.totaldeduction,
+                NetPay              = empDetail.netpay,
+                TotalEmployerCost   = totalEmployerCost,
+                NetPayInWords       = AmountInWords((long)Math.Truncate(empDetail.netpay)),
+            };
+        }
+
+        private static string AmountInWords(long amount)
+        {
+            if (amount == 0) return "Zero Rupees Only";
+            string[] ones = { "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+                              "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+                              "Seventeen", "Eighteen", "Nineteen" };
+            string[] tens = { "", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety" };
+
+            string NumberToWords(long n)
+            {
+                if (n == 0) return "";
+                if (n < 20) return ones[n] + " ";
+                if (n < 100) return tens[n / 10] + " " + ones[n % 10] + " ";
+                if (n < 1000) return ones[n / 100] + " Hundred " + NumberToWords(n % 100);
+                if (n < 100000) return NumberToWords(n / 1000) + "Thousand " + NumberToWords(n % 1000);
+                if (n < 10000000) return NumberToWords(n / 100000) + "Lakh " + NumberToWords(n % 100000);
+                return NumberToWords(n / 10000000) + "Crore " + NumberToWords(n % 10000000);
+            }
+
+            return NumberToWords(amount).Trim() + " Rupees Only";
         }
     }
 }

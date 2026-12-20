@@ -15,6 +15,33 @@ export interface VersionEntry {
 
 export const changelog: VersionEntry[] = [
   {
+    version: "1.1.61",
+    date: "2026-12-20",
+    changes: [
+      { type: "new", text: "Inter-Branch Saving Deposit & Withdrawal: BranchToHO flow added — non-HO branch can now initiate a 2-step IB deposit or withdrawal directly into an HO member account; HO sees it in incoming queue and approves as destination" },
+      { type: "fix", text: "Inter-Branch Saving Deposit & Withdrawal: HO branch now appears in the destination dropdown for non-HO branches (was incorrectly filtered out)" },
+      { type: "fix", text: "Loan Interest Posting: re-showing after a reduced-amount posting no longer shows the shortfall (₹100 from a 600→500 edit) as remaining; the posted period is treated as fully closed regardless of the posted amount" },
+      { type: "fix", text: "Loan Recovery (IB): non-HO branches now see all other branches (not just HO) in the destination branch dropdown, matching the behaviour of other IB voucher types" },
+      { type: "improvement", text: "Dashboard quick links: IB Incoming and IB Pending tiles now hidden when Inter-Branch transactions are disabled; Salary Creation tile hidden when Payroll module is disabled" },
+      { type: "improvement", text: "Payroll Settings: CPF Head Code and RD Head Code fields converted to searchable account-head dropdowns instead of plain text inputs" },
+      { type: "improvement", text: "Pay Slip: salary month selector now shows posted months by name (e.g. December 2026) instead of voucher IDs; loads all posted months for the branch" },
+      { type: "improvement", text: "Sidebar: renamed 'Delete Employee Salary Detail' to 'Delete Salary Voucher'; added 'Print Salary Slip' link under Payroll Reports" },
+    ],
+  },
+  {
+    version: "1.1.60",
+    date: "2026-12-19",
+    changes: [
+      { type: "new", text: "Salary Module: Formula engine for components — FIXED, % of Component, % of Gross, LWP Deduction, PF (Employee/Employer), ESIC (Employee/Employer), and Professional Tax slab-based auto-calculation" },
+      { type: "new", text: "Salary Module: Employer contributions (PF-ER, ESIC-ER) tracked separately — shown on pay slip but not deducted from employee net pay" },
+      { type: "new", text: "Salary Module: Bulk salary processing — preview and save salaries for all employees in one step with auto-calculated formula components" },
+      { type: "new", text: "Salary Module: Professional Tax (PT) slab configuration in Payroll Settings — define monthly PT amount by gross salary range" },
+      { type: "new", text: "Salary Module: Employee Pay Slip — printable detailed salary slip with earnings, deductions, employer contributions, net pay in words, and signature section" },
+      { type: "improvement", text: "Salary Component Master: Formula type configuration with slide-in panel — select formula, base component and percentage for each component" },
+      { type: "improvement", text: "Salary Creation: Attendance summary (Working Days, LWP, EL, CL, ML/SL) shown on employee salary screen; auto-calculated components marked as non-editable" },
+    ],
+  },
+  {
     version: "1.1.59",
     date: "2026-12-19",
     changes: [

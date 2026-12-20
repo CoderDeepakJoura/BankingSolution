@@ -173,6 +173,7 @@ const LoanRecovery: React.FC = () => {
 
   // IB state
   const [ibMappings, setIbMappings] = useState<any[]>([]);
+  const [allBranches, setAllBranches] = useState<{ value: number; label: string }[]>([]);
   const [destBrId, setDestBrId] = useState(0);
   const [destBrName, setDestBrName] = useState("");
   const [ibRefAccId, setIbRefAccId] = useState(0);
@@ -208,6 +209,19 @@ const LoanRecovery: React.FC = () => {
       otherBranchAccountApi.getAll(user.branchid).then((res: any) => {
         if (res.success) setIbMappings(res.data ?? []);
       });
+      if (!user.isMainBranch) {
+        import("../../../services/branch/branchapi").then(({ default: BranchApiService }) => {
+          (BranchApiService.fetchBranches({ searchTerm: "", pageNumber: 1, pageSize: 1000 }, 1) as any).then((res: any) => {
+            if (res.success) {
+              setAllBranches(
+                (res.branches ?? [])
+                  .filter((b: any) => b.id !== user.branchid && !b.isMainBranch)
+                  .map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}` }))
+              );
+            }
+          });
+        });
+      }
     }
   }, [formData.voucherDate]);
 
@@ -344,8 +358,11 @@ const LoanRecovery: React.FC = () => {
     const brId = selected ? selected.value : 0;
     setDestBrId(brId);
     setDestBrName(selected ? selected.label : "");
-    setIbRefAccId(selected ? selected.accId : 0);
-    setIbRefAccName(selected ? (selected.accountName ?? "") : "");
+    // HO: ref account is the per-dest mapping; Non-HO: ref account is always ibMappings[0] (the HO ref)
+    const refAccId   = user.isMainBranch ? (selected?.accId ?? 0) : (ibMappings[0]?.accId ?? 0);
+    const refAccName = user.isMainBranch ? (selected?.accountName ?? "") : (ibMappings[0]?.accountName ?? "");
+    setIbRefAccId(refAccId);
+    setIbRefAccName(refAccName);
     setFormData((p) => ({ ...p, loanProductId: 0, loanAccountId: 0, totalAmount: "" }));
     setLoanAccounts([]);
     resetAccountState();
@@ -628,12 +645,21 @@ const LoanRecovery: React.FC = () => {
   const loanProductOptions = loanProducts.map((p) => ({ value: p.id, label: p.productName }));
   const loanAccountOptions = loanAccounts.map((a) => ({ value: a.accId, label: a.accountName }));
   const debitAccOptions = debitAccountsForRow.map((a) => ({ value: a.accId, label: a.accountName }));
-  const ibBranchOptions = ibMappings.map((m: any) => ({
-    value: m.otherBrId,
-    label: `${m.otherBranchCode ? m.otherBranchCode + " - " : ""}${m.otherBranchName ?? m.otherBrId}`,
-    accId: m.accId,
-    accountName: m.accountName ?? "",
-  }));
+  // HO: options from ibMappings (each dest branch has its own ref account)
+  // Non-HO: options from allBranches (all other non-HO branches); ref account = ibMappings[0] (the HO ref)
+  const ibBranchOptions = user.isMainBranch
+    ? ibMappings.map((m: any) => ({
+        value: m.otherBrId,
+        label: `${m.otherBranchCode ? m.otherBranchCode + " - " : ""}${m.otherBranchName ?? m.otherBrId}`,
+        accId: m.accId,
+        accountName: m.accountName ?? "",
+      }))
+    : allBranches.map((b) => ({
+        value: b.value,
+        label: b.label,
+        accId: ibMappings[0]?.accId ?? 0,
+        accountName: ibMappings[0]?.accountName ?? "",
+      }));
 
   // ── Tabs ──────────────────────────────────────────────────────────────────────
 

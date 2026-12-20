@@ -41,6 +41,7 @@ namespace BankingPlatform.Infrastructure.Models.Salary
         public string? esicaccountno { get; set; }
         public DateTime? lastincrementdate { get; set; }
         public int savingaccountid { get; set; } = 0;
+        public int savingaccountbranchid { get; set; } = 0;   // 0 = same branch; >0 = IB branch
         public string? educationqual { get; set; }
     }
 }

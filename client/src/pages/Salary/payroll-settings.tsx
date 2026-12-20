@@ -6,11 +6,12 @@ import Select from "react-select";
 import { Settings, Save } from "lucide-react";
 import { RootState } from "../../redux";
 import DashboardLayout from "../../Common/Layout";
-import salaryApi, { PayrollSettingsDTO } from "../../services/salary/salaryApi";
+import salaryApi, { PayrollSettingsDTO, PayrollPTSlab } from "../../services/salary/salaryApi";
 import commonservice from "../../services/common/commonservice";
 import { API_CONFIG } from "../../constants/config";
 
 interface AccOption { value: number; label: string }
+interface HeadOption { value: number; label: string }
 interface ProdOption { value: number; label: string }
 
 const lbl = "block text-xs font-semibold uppercase tracking-wide text-slate-500 mb-1.5";
@@ -24,11 +25,17 @@ const numericWithDecimal = (e: React.KeyboardEvent<HTMLInputElement>) => {
   if (!/[0-9.]/.test(e.key) && !["ArrowLeft","ArrowRight","Delete","Backspace","Tab"].includes(e.key) && !e.ctrlKey && !e.metaKey)
     e.preventDefault();
 };
-const ctrlStyle = { control: (b: any) => ({ ...b, borderRadius: "0.5rem", borderColor: "#cbd5e1", minHeight: "38px", fontSize: "0.875rem", cursor: "pointer" }) };
+const ctrlStyle = {
+  control: (b: any) => ({ ...b, borderRadius: "0.5rem", borderColor: "#cbd5e1", minHeight: "38px", fontSize: "0.875rem", cursor: "pointer" }),
+  menu: (b: any) => ({ ...b, borderRadius: "0.5rem", zIndex: 9999 }),
+  menuPortal: (b: any) => ({ ...b, zIndex: 9999 }),
+  placeholder: (b: any) => ({ ...b, color: "#9ca3af" }),
+};
 
 const EMPTY: PayrollSettingsDTO = {
   id: 0, branchId: 0,
   salaryAccId: 0, salaryAccName: "",
+  netPayAccId: 0, netPayAccName: "",
   startDayOfMonth: 1, daysInMonth: 0,
   cpfHeadCode: "", rdHeadCode: "",
   maxSalaryForPf: 15000, extraEmployeePf: false, extraEmployerPf: false,
@@ -43,25 +50,40 @@ export default function PayrollSettings() {
 
   const [form, setForm]           = useState<PayrollSettingsDTO>({ ...EMPTY, branchId });
   const [accOptions, setAccOptions] = useState<AccOption[]>([]);
+  const [headOptions, setHeadOptions] = useState<HeadOption[]>([]);
   const [prodOptions, setProdOptions] = useState<ProdOption[]>([]);
   const [loading, setLoading]     = useState(false);
   const [saving, setSaving]       = useState(false);
+  const [ptSlabs, setPtSlabs]     = useState<Partial<PayrollPTSlab>[]>([]);
+  const [ptSaving, setPtSaving]   = useState(false);
 
   useEffect(() => {
     const load = async () => {
       setLoading(true);
       try {
-        const [settingsRes, accsRes, prodRes] = await Promise.all([
+        const [settingsRes, accsRes, headsRes, prodRes, ptRes] = await Promise.all([
           salaryApi.getPayrollSettings(branchId),
           commonservice.general_accmasters_info(branchId),
+          commonservice.makeRequest<any>("/fetchdata/get_all_accountheads-with-headCode", {
+            method: "POST",
+            body: JSON.stringify({ BranchId: branchId }),
+            headers: { "Content-Type": "application/json" },
+          }),
           fetch(`${API_CONFIG.BASE_URL}/LoanProduct/dropdown/${branchId}`, {
             credentials: "include",
             headers: { "Content-Type": "application/json" },
           }).then(r => r.json()).catch(() => ({ items: [] })),
+          salaryApi.getPTSlabs(branchId).catch(() => ({ success: false, items: [] })),
         ]);
 
         const accs = accsRes?.data ?? [];
-        setAccOptions(accs.map((a: any) => ({ value: a.accId ?? a.id, label: `${a.accountNumber ?? a.accNo ?? ""} – ${a.accountName ?? a.name ?? ""}` })));
+        setAccOptions(accs.map((a: any) => ({ value: a.accId ?? a.AccId ?? a.id, label: a.accountName ?? a.AccountName ?? a.name ?? "" })));
+
+        const heads = (headsRes as any)?.data ?? [];
+        setHeadOptions(heads.map((h: any) => ({
+          value: parseInt(h.headCode ?? h.HeadCode ?? "0"),
+          label: h.accountHeadName ?? h.AccountHeadName ?? "",
+        })));
 
         const prods = prodRes?.items ?? [];
         setProdOptions(prods.map((p: any) => ({ value: p.id, label: `${p.code ?? ""} – ${p.name ?? p.description ?? ""}` })));
@@ -71,6 +93,7 @@ export default function PayrollSettings() {
         } else {
           setForm({ ...EMPTY, branchId });
         }
+        setPtSlabs((ptRes as any)?.items ?? []);
       } catch {
         Swal.fire("Error", "Failed to load settings.", "error");
       } finally {
@@ -82,6 +105,23 @@ export default function PayrollSettings() {
 
   const f = (field: keyof PayrollSettingsDTO, val: any) =>
     setForm(prev => ({ ...prev, [field]: val }));
+
+  const addPTRow = () => setPtSlabs(prev => [...prev, { fromAmt: 0, toAmt: 0, ptAmt: 0, seqNo: prev.length + 1 }]);
+  const removePTRow = (i: number) => setPtSlabs(prev => prev.filter((_, idx) => idx !== i));
+  const setPTField = (i: number, k: keyof PayrollPTSlab, v: any) =>
+    setPtSlabs(prev => prev.map((row, idx) => idx === i ? { ...row, [k]: v } : row));
+
+  const handleSavePTSlabs = async () => {
+    setPtSaving(true);
+    try {
+      const payload = ptSlabs.map((s, i) => ({ fromAmt: s.fromAmt ?? 0, toAmt: s.toAmt ?? 0, ptAmt: s.ptAmt ?? 0, seqNo: i + 1 }));
+      const res = await salaryApi.savePTSlabs(branchId, payload);
+      if (!res.success) throw new Error(res.message);
+      Swal.fire("Saved", "PT slabs saved successfully.", "success");
+    } catch (err: any) {
+      Swal.fire("Error", err.message ?? "Failed to save PT slabs.", "error");
+    } finally { setPtSaving(false); }
+  };
 
   const handleSave = async () => {
     if (!form.salaryAccId) { Swal.fire("Validation", "Salary Account is required.", "warning"); return; }
@@ -132,17 +172,36 @@ export default function PayrollSettings() {
           </div>
           <div className="p-6 grid grid-cols-1 sm:grid-cols-2 gap-5">
 
-            {/* Salary Account */}
-            <div className="sm:col-span-2">
-              <label className={lbl}>Salary Account <span className="text-red-500">*</span></label>
+            {/* Salary Expense Account */}
+            <div>
+              <label className={lbl}>Salary Expense Account <span className="text-red-500">*</span></label>
               <Select
                 options={accOptions}
                 value={accOptions.find(o => o.value === form.salaryAccId) ?? null}
                 onChange={opt => f("salaryAccId", opt?.value ?? 0)}
-                placeholder="Select salary GL account..."
+                placeholder="Dr — Salary expense GL account..."
                 styles={ctrlStyle}
                 isClearable
+                menuPortalTarget={document.body}
+                menuPosition="fixed"
               />
+              <p className="text-xs text-slate-400 mt-1">Debited when posting monthly salary voucher</p>
+            </div>
+
+            {/* Net Pay Account */}
+            <div>
+              <label className={lbl}>Net Pay / Salary Payable Account <span className="text-red-500">*</span></label>
+              <Select
+                options={accOptions}
+                value={accOptions.find(o => o.value === form.netPayAccId) ?? null}
+                onChange={opt => f("netPayAccId", opt?.value ?? 0)}
+                placeholder="Cr — Salary payable / bank account..."
+                styles={ctrlStyle}
+                isClearable
+                menuPortalTarget={document.body}
+                menuPosition="fixed"
+              />
+              <p className="text-xs text-slate-400 mt-1">Credited when posting monthly salary voucher</p>
             </div>
 
             <div>
@@ -162,16 +221,32 @@ export default function PayrollSettings() {
 
             <div>
               <label className={lbl}>CPF Head Code</label>
-              <input type="text" maxLength={100} value={form.cpfHeadCode}
-                onChange={e => f("cpfHeadCode", e.target.value)} placeholder="Employee Prov. Fund account code"
-                className={inp} />
+              <Select
+                options={headOptions}
+                value={headOptions.find(o => o.value === parseInt(form.cpfHeadCode || "0")) ?? null}
+                onChange={opt => f("cpfHeadCode", opt ? String(opt.value) : "")}
+                placeholder="Select CPF / Provident Fund head..."
+                styles={ctrlStyle}
+                isClearable
+                menuPortalTarget={document.body}
+                menuPosition="fixed"
+              />
+              <p className="text-xs text-slate-400 mt-1">Account head for employee PF deduction</p>
             </div>
 
             <div>
               <label className={lbl}>RD Head Code</label>
-              <input type="text" maxLength={100} value={form.rdHeadCode}
-                onChange={e => f("rdHeadCode", e.target.value)} placeholder="RD deduction account code"
-                className={inp} />
+              <Select
+                options={headOptions}
+                value={headOptions.find(o => o.value === parseInt(form.rdHeadCode || "0")) ?? null}
+                onChange={opt => f("rdHeadCode", opt ? String(opt.value) : "")}
+                placeholder="Select RD deduction head..."
+                styles={ctrlStyle}
+                isClearable
+                menuPortalTarget={document.body}
+                menuPosition="fixed"
+              />
+              <p className="text-xs text-slate-400 mt-1">Account head for RD salary deduction</p>
             </div>
           </div>
         </div>
@@ -230,6 +305,74 @@ export default function PayrollSettings() {
                 onChange={e => f("esicLimit", Number(e.target.value) || 0)} className={inp} />
               <p className="text-xs text-slate-400 mt-1">Employees above this gross are ESIC-exempt</p>
             </div>
+          </div>
+        </div>
+
+        {/* PT Slab Configuration */}
+        <div className="bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden mb-6">
+          <div className="px-6 py-3 bg-gradient-to-r from-rose-50 to-pink-50 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-700 uppercase tracking-wider">Professional Tax (PT) Slabs</h2>
+              <p className="text-xs text-slate-500 mt-0.5">Monthly gross salary ranges and their PT amounts</p>
+            </div>
+            <button onClick={addPTRow}
+              className="px-3 py-1.5 bg-rose-500 text-white text-xs font-semibold rounded-lg hover:bg-rose-600 transition">
+              + Add Slab
+            </button>
+          </div>
+          <div className="p-5">
+            {ptSlabs.length === 0 ? (
+              <p className="text-sm text-slate-400 text-center py-4">No PT slabs configured. Click "+ Add Slab" to add.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="bg-rose-50 border-b border-slate-200">
+                      <th className="px-3 py-2 text-left font-semibold text-slate-600">#</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-600">From Amount (₹)</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-600">To Amount (₹)</th>
+                      <th className="px-3 py-2 text-left font-semibold text-slate-600">PT Amount (₹/month)</th>
+                      <th className="px-3 py-2 text-center font-semibold text-slate-600">Remove</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {ptSlabs.map((slab, i) => (
+                      <tr key={i} className="border-b border-slate-100 hover:bg-rose-50/40">
+                        <td className="px-3 py-2 text-slate-400 text-xs">{i + 1}</td>
+                        <td className="px-3 py-2">
+                          <input type="number" min={0} step={1} value={slab.fromAmt ?? 0}
+                            onChange={e => setPTField(i, "fromAmt", parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-rose-400"/>
+                        </td>
+                        <td className="px-3 py-2">
+                          <input type="number" min={0} step={1} value={slab.toAmt ?? 0}
+                            onChange={e => setPTField(i, "toAmt", parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-rose-400"/>
+                        </td>
+                        <td className="px-3 py-2">
+                          <input type="number" min={0} step={1} value={slab.ptAmt ?? 0}
+                            onChange={e => setPTField(i, "ptAmt", parseFloat(e.target.value) || 0)}
+                            className="w-full px-2 py-1.5 border border-slate-200 rounded-lg text-sm outline-none focus:border-rose-400"/>
+                        </td>
+                        <td className="px-3 py-2 text-center">
+                          <button onClick={() => removePTRow(i)}
+                            className="px-2 py-1 bg-red-100 text-red-600 rounded-lg text-xs font-semibold hover:bg-red-200 transition">✕</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {ptSlabs.length > 0 && (
+              <div className="mt-4 flex justify-end">
+                <button onClick={handleSavePTSlabs} disabled={ptSaving}
+                  className="flex items-center gap-2 px-5 py-2 bg-rose-500 hover:bg-rose-600 text-white font-semibold rounded-xl transition text-sm disabled:opacity-50">
+                  {ptSaving ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"/> : <Save size={14}/>}
+                  {ptSaving ? "Saving..." : "Save PT Slabs"}
+                </button>
+              </div>
+            )}
           </div>
         </div>
 

@@ -142,6 +142,8 @@
             StockAdjustmentIn   = 69,   // Dr=Stock A/c or Purchase A/c, Cr=Adjustment A/c
             StockAdjustmentOut  = 70,   // Dr=Adjustment A/c, Cr=Stock A/c or Purchase A/c
             StockTransfer       = 71,   // Dr=StockTransfer A/c (From Location), Cr=StockTransfer A/c (To Location)
+            IBBrToHOSavDepFinal = 72,   // BranchToHO Deposit final step at HO: Dr=Source-Ref, Cr=Customer Saving
+            IBBrToHOSavWdlFinal = 73,   // BranchToHO Withdrawal final step at HO: Dr=Customer Saving, Cr=Source-Ref
         }
 
         public enum VoucherStatus

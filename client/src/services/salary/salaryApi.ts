@@ -52,6 +52,8 @@ export interface EmployeeMaster {
   leaveAllotments: EmployeeLeaveAllotment[];
 }
 
+export type FormulaType = 'FIXED' | 'PERCENT_OF' | 'GROSS_PERCENT' | 'LWP_DEDUCT' | 'PF_EMP' | 'PF_ER' | 'ESIC_EMP' | 'ESIC_ER' | 'PT';
+
 export interface SalaryComponent {
   id: number;
   branchId: number;
@@ -64,16 +66,26 @@ export interface SalaryComponent {
   isAllowance: number;
   isDeduction: number;
   accId?: number;
+  formulaType: FormulaType;
+  formulaBaseCompId?: number;
+  formulaBaseCompName?: string;
+  formulaPerc: number;
+  isEmployerContribution: number;
 }
 
 export interface SalaryComponentLine {
   componentId: number;
+  alias: string;
   name: string;
   isActive: number;
   amount: number;
   accId?: number;
   componentType: number;
   isDeduction: number;
+  isEmployerContribution: number;
+  formulaType: FormulaType;
+  isAutoCalculated: boolean;
+  isEditable: boolean;
 }
 
 export interface SalaryCreationData {
@@ -82,7 +94,77 @@ export interface SalaryCreationData {
   designationName: string;
   empType: number;
   daysInMonth: number;
+  workingDays: number;
+  lwpDays: number;
+  elDays: number;
+  clDays: number;
+  mlslDays: number;
   components: SalaryComponentLine[];
+  employerContributions: SalaryComponentLine[];
+}
+
+export interface BulkSalaryPreviewRow {
+  empId: number;
+  empCode: string;
+  employeeName: string;
+  designationName: string;
+  workingDays: number;
+  lwpDays: number;
+  totalGross: number;
+  totalDeduction: number;
+  netPay: number;
+  totalEmployerCost: number;
+  components: SalaryComponentLine[];
+  employerContributions: SalaryComponentLine[];
+}
+
+export interface BulkSalaryPreviewResponse {
+  success: boolean;
+  salaryMonth: string;
+  rows: BulkSalaryPreviewRow[];
+  totalGross: number;
+  totalDeduction: number;
+  totalNetPay: number;
+  totalEmployerCost: number;
+}
+
+export interface PaySlipComponent {
+  compId: number;
+  alias: string;
+  name: string;
+  amount: number;
+}
+
+export interface PaySlipDTO {
+  branchName: string;
+  branchAddress: string;
+  empCode: string;
+  empName: string;
+  designation: string;
+  salaryMonth: string;
+  daysInMonth: number;
+  workingDays: number;
+  lwpDays: number;
+  pfAccountNo: string;
+  uanNo: string;
+  esicAccountNo: string;
+  earnings: PaySlipComponent[];
+  deductions: PaySlipComponent[];
+  employerContributions: PaySlipComponent[];
+  totalEarnings: number;
+  totalDeductions: number;
+  netPay: number;
+  netPayInWords: string;
+  totalEmployerCost: number;
+}
+
+export interface PayrollPTSlab {
+  id: number;
+  branchId: number;
+  fromAmt: number;
+  toAmt: number;
+  ptAmt: number;
+  seqNo: number;
 }
 
 export interface SalaryFilter {
@@ -155,6 +237,7 @@ export interface EmpGrade {
 export interface PayrollSettingsDTO {
   id: number; branchId: number;
   salaryAccId: number; salaryAccName: string;
+  netPayAccId: number; netPayAccName?: string; // Cr account when posting salary voucher
   startDayOfMonth: number; daysInMonth: number;
   cpfHeadCode: string; rdHeadCode: string;
   maxSalaryForPf: number; extraEmployeePf: boolean; extraEmployerPf: boolean;
@@ -398,16 +481,73 @@ class SalaryApiService extends ApiService {
     );
   }
 
-  saveMonthlySalary(dto: {
+  async saveMonthlySalary(dto: {
     branchId: number; sessionId: number; processedBy: number; salaryMonth: string;
     employees: Array<{
-      empId: number; totalGross: number; totalDeduction: number; netPay: number;
-      components: Array<{ compId: number; amount: number; isDeduction: number }>;
+      empId: number; totalGross: number; totalDeduction: number; netPay: number; totalEmployerCost: number;
+      components: Array<{ compId: number; amount: number; isDeduction: number; isEmployerContribution: number }>;
     }>;
-  }) {
-    return this.makeRequest<{ success: boolean; message: string }>(
+  }): Promise<{ success: boolean; message: string; salaryVoucherId: number }> {
+    const res: any = await this.makeRequest(
       `/SalaryCreation/save`,
       { method: 'POST', body: JSON.stringify(dto) }
+    );
+    return {
+      success:          res.success         ?? res.Success         ?? false,
+      message:          res.message         ?? res.Message         ?? "",
+      salaryVoucherId:  res.salaryVoucherId ?? res.SalaryVoucherId ?? 0,
+    };
+  }
+
+  async postSalaryVoucher(dto: {
+    branchId: number; salaryMonth: string; voucherDate: string; narration?: string; sessionId: number;
+  }): Promise<{ success: boolean; message: string; voucherNo: number }> {
+    const res: any = await this.makeRequest(
+      `/SalaryCreation/post-voucher`,
+      { method: 'POST', body: JSON.stringify(dto) }
+    );
+    return {
+      success:   res.success  ?? res.Success  ?? false,
+      message:   res.message  ?? res.Message  ?? "",
+      voucherNo: res.voucherNo ?? res.VoucherNo ?? 0,
+    };
+  }
+
+  async getBulkSalaryPreview(dto: {
+    branchId: number; salaryMonth: string;
+  }): Promise<BulkSalaryPreviewResponse> {
+    const res: any = await this.makeRequest(
+      `/SalaryCreation/bulk-preview`,
+      { method: 'POST', body: JSON.stringify(dto) }
+    );
+    // Normalize PascalCase backend response to camelCase
+    return {
+      success:          res.success ?? res.Success ?? false,
+      salaryMonth:      res.salaryMonth ?? res.SalaryMonth ?? "",
+      rows:             res.rows ?? res.Rows ?? [],
+      totalGross:       res.totalGross ?? res.TotalGross ?? 0,
+      totalDeduction:   res.totalDeduction ?? res.TotalDeduction ?? 0,
+      totalNetPay:      res.totalNetPay ?? res.TotalNetPay ?? 0,
+      totalEmployerCost: res.totalEmployerCost ?? res.TotalEmployerCost ?? 0,
+    };
+  }
+
+  getPaySlip(dto: { branchId: number; empId: number; salaryVoucherId: number; salaryMonth?: string }) {
+    return this.makeRequest<PaySlipDTO>(
+      `/SalaryReport/pay-slip`,
+      { method: 'POST', body: JSON.stringify(dto) }
+    );
+  }
+
+  // ── PT Slab ────────────────────────────────────────────────────────────────
+  getPTSlabs(branchId: number) {
+    return this.makeRequest<{ success: boolean; items: PayrollPTSlab[] }>(
+      `/PayrollPTSlab/${branchId}`, { method: 'GET' }
+    );
+  }
+  savePTSlabs(branchId: number, slabs: Omit<PayrollPTSlab, 'id' | 'branchId'>[]) {
+    return this.makeRequest<{ success: boolean; message: string }>(
+      `/PayrollPTSlab/${branchId}`, { method: 'POST', body: JSON.stringify(slabs) }
     );
   }
 
@@ -509,6 +649,11 @@ class SalaryApiService extends ApiService {
       `/SalaryReport/salary-voucher-list/${branchId}`, { method: 'GET' }
     );
   }
+  getPendingVoucherMonths(branchId: number) {
+    return this.makeRequest<{ success: boolean; data: PendingSalaryMonthDTO[] }>(
+      `/SalaryCreation/pending-voucher/${branchId}`, { method: 'GET' }
+    );
+  }
   getPostedSalaryMonths(branchId: number) {
     return this.makeRequest<{ success: boolean; months: string[] }>(
       `/SalaryReport/posted-months/${branchId}`, { method: 'GET' }
@@ -532,6 +677,17 @@ export interface LoanRecoveryDetailResponse {
   deductionComponents: { compId: number; compAlias: string }[];
   rows: LoanRecoveryDetailRow[];
   totalDeduction: number;
+}
+
+// ── Pending Voucher Months ────────────────────────────────────────────────────
+export interface PendingSalaryEmpRow {
+  empId: number; empCode: string; empName: string; designationName: string;
+  totalGross: number; totalDeduction: number; netPay: number; totalEmployerCost: number;
+}
+export interface PendingSalaryMonthDTO {
+  salaryMonth: string; salaryMonthDisplay: string; employeeCount: number;
+  totalGross: number; totalDeduction: number; totalNetPay: number;
+  employees: PendingSalaryEmpRow[];
 }
 
 // ── Salary Voucher List ───────────────────────────────────────────────────────

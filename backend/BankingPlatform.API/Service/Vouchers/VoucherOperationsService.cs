@@ -539,6 +539,9 @@ namespace BankingPlatform.API.Service.Vouchers
             68 => "Sale Return",
             69 => "Stock Adjustment (In)",
             70 => "Stock Adjustment (Out)",
+            71 => "Stock Transfer",
+            72 => "IB Dep — Branch to HO Final",
+            73 => "IB Wdl — Branch to HO Final",
             _ => "Unknown"
         };
     }

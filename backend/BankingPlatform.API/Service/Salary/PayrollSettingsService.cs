@@ -20,9 +20,14 @@ namespace BankingPlatform.API.Service.Salary
                 .Select(x => x.loanproductid)
                 .ToListAsync();
 
-            // resolve salary account name
+            // resolve account names
             var accName = await _db.accountmaster.AsNoTracking()
                 .Where(x => x.ID == s.salaryaccid)
+                .Select(x => x.AccountNumber + " – " + x.AccountName)
+                .FirstOrDefaultAsync() ?? "";
+
+            var netPayAccName = await _db.accountmaster.AsNoTracking()
+                .Where(x => x.ID == s.netpayaccid)
                 .Select(x => x.AccountNumber + " – " + x.AccountName)
                 .FirstOrDefaultAsync() ?? "";
 
@@ -32,6 +37,8 @@ namespace BankingPlatform.API.Service.Salary
                 BranchId = s.branchid,
                 SalaryAccId = s.salaryaccid,
                 SalaryAccName = accName,
+                NetPayAccId = s.netpayaccid,
+                NetPayAccName = netPayAccName,
                 StartDayOfMonth = s.startdayofmonth,
                 DaysInMonth = s.daysinmonth,
                 CpfHeadCode = s.cpfheadcode,
@@ -57,6 +64,7 @@ namespace BankingPlatform.API.Service.Salary
             }
 
             existing.salaryaccid       = dto.SalaryAccId;
+            existing.netpayaccid       = dto.NetPayAccId;
             existing.startdayofmonth   = dto.StartDayOfMonth;
             existing.daysinmonth       = dto.DaysInMonth;
             existing.cpfheadcode       = dto.CpfHeadCode ?? "";

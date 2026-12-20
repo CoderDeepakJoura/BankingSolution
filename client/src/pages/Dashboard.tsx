@@ -239,6 +239,7 @@ const Dashboard: React.FC = () => {
       desc: 'Search, modify & delete vouchers',
       to: '/voucher-operations',
       gradient: 'bg-gradient-to-br from-blue-500 to-indigo-600',
+      show: true,
     },
     {
       icon: <BookOpen className="w-5 h-5 text-white" />,
@@ -246,6 +247,7 @@ const Dashboard: React.FC = () => {
       desc: 'View saving account transactions',
       to: '/saving-ledger',
       gradient: 'bg-gradient-to-br from-emerald-500 to-teal-600',
+      show: true,
     },
     {
       icon: <Download className="w-5 h-5 text-white" />,
@@ -253,6 +255,7 @@ const Dashboard: React.FC = () => {
       desc: 'Approve inter-branch deposits',
       to: '/ib-incoming-vouchers',
       gradient: 'bg-gradient-to-br from-purple-500 to-violet-600',
+      show: user.enableIBTransactions,
     },
     {
       icon: <GitMerge className="w-5 h-5 text-white" />,
@@ -260,6 +263,7 @@ const Dashboard: React.FC = () => {
       desc: 'HO settlement for branch transfers',
       to: '/ib-pending-vouchers',
       gradient: 'bg-gradient-to-br from-amber-500 to-orange-500',
+      show: user.enableIBTransactions && user.isMainBranch,
     },
     {
       icon: <BarChart2 className="w-5 h-5 text-white" />,
@@ -267,6 +271,7 @@ const Dashboard: React.FC = () => {
       desc: 'Financial position at a glance',
       to: '/balance-sheet',
       gradient: 'bg-gradient-to-br from-rose-500 to-pink-600',
+      show: true,
     },
     {
       icon: <FileText className="w-5 h-5 text-white" />,
@@ -274,6 +279,7 @@ const Dashboard: React.FC = () => {
       desc: 'Daily transaction summary',
       to: '/day-book',
       gradient: 'bg-gradient-to-br from-cyan-500 to-sky-600',
+      show: true,
     },
     {
       icon: <Wallet className="w-5 h-5 text-white" />,
@@ -281,8 +287,9 @@ const Dashboard: React.FC = () => {
       desc: 'Process monthly employee salary',
       to: '/salary-creation',
       gradient: 'bg-gradient-to-br from-orange-500 to-amber-500',
+      show: user.showPayrollModule,
     },
-  ];
+  ].filter(a => a.show);
 
   if (isLoading) {
     return <DashboardLayout mainContent={<DashboardSkeleton />} />;

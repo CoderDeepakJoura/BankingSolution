@@ -180,5 +180,19 @@ namespace BankingPlatform.API.Controllers.Salary
             }
             catch (Exception ex) { return StatusCode(500, new { Success = false, Message = ex.Message }); }
         }
+
+        // ── Pay Slip ──────────────────────────────────────────────────────────
+
+        [HttpPost("pay-slip")]
+        public async Task<IActionResult> GetPaySlip([FromBody] PaySlipRequestDTO dto)
+        {
+            try
+            {
+                var result = await _reportsSvc.GetPaySlipAsync(dto);
+                return Ok(new { success = true, data = result });
+            }
+            catch (KeyNotFoundException ex) { return NotFound(new { Success = false, Message = ex.Message }); }
+            catch (Exception ex) { return StatusCode(500, new { Success = false, Message = ex.Message }); }
+        }
     }
 }

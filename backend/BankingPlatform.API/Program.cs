@@ -65,6 +65,7 @@ builder.Services.AddScoped<BankingPlatform.API.Service.Salary.EmployeeAttendance
 builder.Services.AddScoped<BankingPlatform.API.Service.Salary.BonusReportService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Salary.EmpGradeService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Salary.PayrollSettingsService>();
+builder.Services.AddScoped<BankingPlatform.API.Service.Salary.PayrollPTSlabService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Salary.SalaryReportsService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Agent.AgentLevelService>();
 builder.Services.AddScoped<BankingPlatform.API.Service.Agent.AgentMasterService>();

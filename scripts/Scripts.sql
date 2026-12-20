@@ -2486,8 +2486,9 @@ ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS pfaccountno       VARCHAR(50
 ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS uanno             VARCHAR(50)  NULL;
 ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS esicaccountno     VARCHAR(50)  NULL;
 ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS lastincrementdate DATE         NULL;
-ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS savingaccountid   INTEGER      NOT NULL DEFAULT 0;
-ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS educationqual     TEXT         NULL;
+ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS savingaccountid        INTEGER      NOT NULL DEFAULT 0;
+ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS savingaccountbranchid  INTEGER      NOT NULL DEFAULT 0;
+ALTER TABLE employeemaster ADD COLUMN IF NOT EXISTS educationqual          TEXT         NULL;
 
 -- employee leave allotment
 CREATE TABLE IF NOT EXISTS employeeleaveallotment (
@@ -2860,3 +2861,40 @@ CREATE TABLE IF NOT EXISTS salebilladjustment (
     isadd    BOOLEAN         NOT NULL DEFAULT TRUE
 );
 CREATE INDEX IF NOT EXISTS ix_salebilladjustment_billid ON salebilladjustment(billid);
+
+-- =============================================================================
+-- SALARY MODULE — FORMULA ENGINE (2026-12-19)
+-- =============================================================================
+
+-- salarycomponent: formula-driven calculation fields
+ALTER TABLE salarycomponent ADD COLUMN IF NOT EXISTS formulatype           VARCHAR(30)   NOT NULL DEFAULT 'FIXED';
+ALTER TABLE salarycomponent ADD COLUMN IF NOT EXISTS formulabasecompid     INTEGER       NULL;
+ALTER TABLE salarycomponent ADD COLUMN IF NOT EXISTS formulaperc           NUMERIC(8,4)  NOT NULL DEFAULT 0;
+ALTER TABLE salarycomponent ADD COLUMN IF NOT EXISTS isemployercontribution SMALLINT     NOT NULL DEFAULT 0;
+
+-- monthlysalarycompdetail: flag whether a saved component is an employer contribution
+ALTER TABLE monthlysalarycompdetail ADD COLUMN IF NOT EXISTS isemployercontribution SMALLINT NOT NULL DEFAULT 0;
+
+-- payrollptslab: Professional Tax slab configuration per branch
+CREATE TABLE IF NOT EXISTS payrollptslab (
+    id        SERIAL,
+    branchid  INTEGER       NOT NULL DEFAULT 0,
+    fromamt   NUMERIC(18,2) NOT NULL DEFAULT 0,
+    toamt     NUMERIC(18,2) NOT NULL DEFAULT 0,
+    ptamt     NUMERIC(18,2) NOT NULL DEFAULT 0,
+    seqno     INTEGER       NOT NULL DEFAULT 0,
+    CONSTRAINT pk_payrollptslab PRIMARY KEY (id, branchid)
+);
+
+
+-- =============================================================================
+-- SALARY VOUCHER POSTING (2026-12-20)
+-- =============================================================================
+
+-- monthlysalary: status tracking and voucher link
+ALTER TABLE monthlysalary ADD COLUMN IF NOT EXISTS status       VARCHAR(20)  NOT NULL DEFAULT 'Processed';
+ALTER TABLE monthlysalary ADD COLUMN IF NOT EXISTS voucherid    INTEGER      NULL;
+ALTER TABLE monthlysalary ADD COLUMN IF NOT EXISTS voucherdate  TIMESTAMP    NULL;
+
+-- payrollsettings: account to credit net pay when posting salary voucher
+ALTER TABLE payrollsettings ADD COLUMN IF NOT EXISTS netpayaccid INTEGER NOT NULL DEFAULT 0;

@@ -211,6 +211,7 @@ import EmployeeAttendancePage from "../pages/Salary/employee-attendance";
 import EmployeeGradeData from "../pages/Salary/employee-grade-data";
 import PayrollSettings from "../pages/Salary/payroll-settings";
 import DeleteSalary from "../pages/Salary/DeleteSalary";
+import PaySlipPage from "../pages/Salary/pay-slip";
 import PFStatementPage from "../pages/reports/PFStatement";
 import ESICStatementPage from "../pages/reports/ESICStatement";
 import SalaryRegisterPage from "../pages/reports/SalaryRegister";
@@ -585,7 +586,8 @@ export const ROUTES: RouteEntry[] = [
   // ── Salary — Transaction ──────────────────────────────────────────────────
   { path: "/salary-creation",            element: <SalaryCreation />,                                   label: "Employee Salary Creation",          category: "Payroll" },
   { path: "/salary-voucher",             element: <SalaryVoucherList />,                                label: "Salary Voucher",                    category: "Payroll" },
-  { path: "/delete-employee-salary",     element: <DeleteSalary />,                                     label: "Delete Employee Salary Detail",     category: "Payroll" },
+  { path: "/delete-employee-salary",     element: <DeleteSalary />,                                     label: "Delete Salary Voucher",             category: "Payroll" },
+  { path: "/pay-slip",                   element: <PaySlipPage />,                                      label: "Employee Pay Slip",                 category: "Payroll" },
   // ── Salary — Reports ──────────────────────────────────────────────────────
   { path: "/salary-bonus-report",        element: <BonusReportPage />,                                  label: "Bonus Report",                      category: "Payroll" },
   { path: "/salary-arrear-report",       element: <ArrearReportPage />,                                 label: "Arrear Report",                     category: "Payroll" },

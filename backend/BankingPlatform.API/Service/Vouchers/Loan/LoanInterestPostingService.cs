@@ -680,11 +680,14 @@ namespace BankingPlatform.API.Service.Vouchers.Loan
 
                 if (intCalcMethod == "Schedule" && kistSchedule.Any())
                 {
-                    // Opening interest (openStdInt) is already tracked as Cat 1 and collected via
-                    // loan recovery — do NOT include it here. Only post NEW interest from the
-                    // post-session kist schedule.
-                    decimal schedIntDue = interestOverdueKists.Sum(x => x.InterestAmt ?? 0m);
-                    decimal schedBasedInt = Math.Max(0, schedIntDue - postedStdInt);
+                    // Only count kists that fell due AFTER the last posting date.
+                    // Kists on or before calcFromDate were already covered by a prior IP voucher —
+                    // even if the user posted a reduced amount, that period is closed.
+                    var newInterestOverdueKists = interestOverdueKists
+                        .Where(x => x.Date.HasValue && x.Date.Value.Date > calcFromDate.Date)
+                        .ToList();
+                    decimal schedIntDue = newInterestOverdueKists.Sum(x => x.InterestAmt ?? 0m);
+                    decimal schedBasedInt = Math.Max(0, schedIntDue);
                     dynStdInt = schedBasedInt;
 
                     // Always compute the schedule-aware DWI and take max(schedBased, dwiBased).

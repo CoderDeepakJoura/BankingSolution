@@ -20,6 +20,7 @@ namespace BankingPlatform.Infrastructure.Models.Salary
         public decimal maxfpf { get; set; } = 0;
         public decimal employeresicperc { get; set; } = 3.25m;
         public decimal esiclimit { get; set; } = 21000;
+        public int netpayaccid { get; set; } = 0; // GL account to Cr for net pay when posting salary voucher
     }
 
     public class PayrollSettingsLoanComp

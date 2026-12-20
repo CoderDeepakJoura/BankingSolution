@@ -391,7 +391,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
           subItems: [
             { label: "Employee Salary Creation",    path: "/salary-creation" },
             { label: "Salary Voucher",              path: "/salary-voucher" },
-            { label: "Delete Employee Salary Detail", path: "/delete-employee-salary" },
+            { label: "Delete Salary Voucher",         path: "/delete-employee-salary" },
           ],
         },
         {
@@ -406,6 +406,7 @@ const DashboardLayout: React.FC<DashboardLayoutProps> = ({
             { label: "Salary Report",               path: "/salary-report" },
             { label: "Employee Salary Statement",   path: "/salary-statement-report" },
             { label: "Loan Recovery Detail Report", path: "/salary-loan-recovery-report" },
+            { label: "Print Salary Slip",           path: "/pay-slip" },
           ],
         },
         {
