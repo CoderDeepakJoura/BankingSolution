@@ -73,6 +73,8 @@ const LoanAccountMaster: React.FC = () => {
   // Member lookup mode (same as saving master)
   const [inputMode, setInputMode] = useState<"account" | "membership">("account");
   const [memberType, setMemberType] = useState(2); // 2 = Permanent, 1 = Nominal
+  const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
+  const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
 
   // Member details (same structure as saving master)
   const [memberDetails, setMemberDetails] = useState<any>(null);
@@ -287,16 +289,19 @@ const LoanAccountMaster: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const [prodRes, relRes, membersRes, agentRes] = await Promise.all([
+        const BranchApi = (await import("../../../services/branch/branchapi")).default;
+        const [prodRes, relRes, membersRes, agentRes, branchRes] = await Promise.all([
           commonservice.fetch_loan_products(user.branchid),
           commonservice.relation_info(),
           commonservice.fetch_active_members(user.branchid),
           agentApi.getAgentDropdown(user.branchid).catch(() => ({ items: [] })),
+          BranchApi.fetchBranches({ searchTerm: "", pageNumber: 1, pageSize: 1000 }, 1) as any,
         ]);
         setLoanProducts(prodRes.data ?? []);
         setRelations(relRes.data ?? []);
         setActiveMembers((membersRes as any).data ?? []);
         setAgentOptions(((agentRes as any).items ?? []).map((a: any) => ({ value: a.id, label: `${a.code} — ${a.name}` })));
+        setBranchOptions(((branchRes as any).branches ?? []).map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}` })));
       } catch {
         Swal.fire("Error", "Failed to load required data", "error");
       }
@@ -632,8 +637,8 @@ const LoanAccountMaster: React.FC = () => {
       Swal.fire({ title: "Searching Member...", allowOutsideClick: false, didOpen: () => Swal.showLoading() });
 
       const response = inputMode === "account"
-        ? await savingAccountService.getMemberByAccountNo(user.branchid, searchValue)
-        : await savingAccountService.getMemberByMembershipNo(user.branchid, searchValue, memberType);
+        ? await savingAccountService.getMemberByAccountNo(memberBranchId, searchValue)
+        : await savingAccountService.getMemberByMembershipNo(memberBranchId, searchValue, memberType);
 
       Swal.close();
 
@@ -1276,6 +1281,25 @@ const LoanAccountMaster: React.FC = () => {
                         <span className="text-sm font-medium text-gray-700">Nominal</span>
                       </label>
                     </div>
+                  </div>
+                )}
+
+                {/* Member Branch Selector */}
+                {!isEditMode && (
+                  <div className="space-y-2">
+                    <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+                      <Building className="w-4 h-4 text-indigo-500" />
+                      Member Branch
+                    </label>
+                    <Select
+                      options={branchOptions}
+                      value={branchOptions.find((o) => o.value === memberBranchId) || null}
+                      onChange={(opt) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+                      placeholder="Select branch..."
+                      styles={{ control: (b: any) => ({ ...b, cursor: "pointer" }), menuPortal: (b: any) => ({ ...b, zIndex: 9999 }) }}
+                      menuPortalTarget={document.body}
+                      menuPosition="fixed"
+                    />
                   </div>
                 )}
 

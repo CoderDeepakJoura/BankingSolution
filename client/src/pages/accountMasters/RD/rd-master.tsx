@@ -447,6 +447,8 @@ const RDAccountMaster = () => {
   const [defaultCashAccountId, setDefaultCashAccountId] = useState(0);
 
   const [inputMode, setInputMode] = useState<"account" | "membership">("account");
+  const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
+  const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
 
   // ─── Auto-Debit ────────────────────────────────────────────
   const [enableAutoDebit,      setEnableAutoDebit]      = useState(false);
@@ -564,7 +566,9 @@ const RDAccountMaster = () => {
 
       try {
 
-        const [relationsRes, debitAccountsRes, rdProductsRes, savingAccountsRes, defaultCashRes, agentRes] = await Promise.all([
+        const BranchApi = (await import("../../../services/branch/branchapi")).default;
+
+        const [relationsRes, debitAccountsRes, rdProductsRes, savingAccountsRes, defaultCashRes, agentRes, branchRes] = await Promise.all([
 
           commonservice.relation_info(),
 
@@ -578,6 +582,8 @@ const RDAccountMaster = () => {
 
           agentApi.getAgentDropdown(user.branchid).catch(() => ({ items: [] })),
 
+          BranchApi.fetchBranches({ searchTerm: "", pageNumber: 1, pageSize: 1000 }, 1) as any,
+
         ]);
 
         setAgentOptions(((agentRes as any).items ?? []).map((a: any) => ({ value: a.id, label: `${a.code} — ${a.name}` })));
@@ -587,6 +593,8 @@ const RDAccountMaster = () => {
         setRdProducts(rdProductsRes.data || []);
 
         setDebitAccounts(debitAccountsRes.data || []);
+
+        setBranchOptions(((branchRes as any).branches ?? []).map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}` })));
 
         setSavingAccounts(savingAccountsRes.data || []);
 
@@ -1499,11 +1507,11 @@ useEffect(() => {
 
         inputMode === "account"
 
-          ? await savingAccountService.getMemberByAccountNo(user.branchid, searchValue)
+          ? await savingAccountService.getMemberByAccountNo(memberBranchId, searchValue)
 
           : await savingAccountService.getMemberByMembershipNo(
 
-              user.branchid,
+              memberBranchId,
 
               searchValue,
 
@@ -3323,6 +3331,42 @@ useEffect(() => {
           )}
 
 
+
+          {/* Member Branch Selector */}
+
+          {!isEditMode && (
+
+            <div className="space-y-2">
+
+              <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+
+                <Building className="w-4 h-4 text-indigo-500" />
+
+                Member Branch
+
+              </label>
+
+              <Select
+
+                options={branchOptions}
+
+                value={branchOptions.find((o) => o.value === memberBranchId) || null}
+
+                onChange={(opt: any) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+
+                placeholder="Select branch..."
+
+                styles={{ control: (b: any) => ({ ...b, cursor: "pointer" }), menuPortal: (b: any) => ({ ...b, zIndex: 9999 }) }}
+
+                menuPortalTarget={document.body}
+
+                menuPosition="fixed"
+
+              />
+
+            </div>
+
+          )}
 
           {/* Member Account / Membership Number */}
 

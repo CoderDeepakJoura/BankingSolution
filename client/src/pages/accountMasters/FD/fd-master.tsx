@@ -465,6 +465,8 @@ const FDAccountMaster = () => {
   const [inputMode, setInputMode] = useState<"account" | "membership">(
     "account",
   );
+  const [memberBranchId, setMemberBranchId] = useState<number>(user.branchid);
+  const [branchOptions, setBranchOptions] = useState<{ value: number; label: string }[]>([]);
 
   // Form data
   const [formData, setFormData] = useState({
@@ -622,22 +624,26 @@ const FDAccountMaster = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
+        const BranchApi = (await import("../../../services/branch/branchapi")).default;
         const [
           fdProductsRes,
           savingProductsRes,
           relationsRes,
           debitAccountsRes,
+          branchRes,
         ] = await Promise.all([
           commonservice.fetch_fd_products(user.branchid),
           commonservice.fetch_saving_products(user.branchid),
           commonservice.relation_info(),
           commonservice.general_accmasters_info(user.branchid),
+          BranchApi.fetchBranches({ searchTerm: "", pageNumber: 1, pageSize: 1000 }, 1) as any,
         ]);
 
         setFdProducts(fdProductsRes.data || []);
         setSavingProducts(savingProductsRes.data || []);
         setRelations(relationsRes.data || []);
         setDebitAccounts(debitAccountsRes.data || []);
+        setBranchOptions(((branchRes as any).branches ?? []).map((b: any) => ({ value: b.id, label: `${b.code} — ${b.name}` })));
       } catch (error) {
         console.error("Error loading data:", error);
         Swal.fire("Error", "Failed to load required data", "error");
@@ -772,11 +778,11 @@ const FDAccountMaster = () => {
       const response =
         inputMode === "account"
           ? await fdAccountService.getMemberByAccountNo(
-              user.branchid,
+              memberBranchId,
               searchValue,
             )
           : await fdAccountService.getMemberByMembershipNo(
-              user.branchid,
+              memberBranchId,
               searchValue,
               formData.accountMasterDTO.memberType,
             );
@@ -2205,6 +2211,25 @@ const FDAccountMaster = () => {
                   </span>
                 </label>
               </div>
+            </div>
+          )}
+
+          {/* Member Branch Selector */}
+          {!isEditMode && !addToExistingMode && (
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-gray-700 flex items-center gap-2">
+                <Building className="w-4 h-4 text-indigo-500" />
+                Member Branch
+              </label>
+              <Select
+                options={branchOptions}
+                value={branchOptions.find((o) => o.value === memberBranchId) || null}
+                onChange={(opt) => { setMemberBranchId(opt?.value ?? user.branchid); }}
+                placeholder="Select branch..."
+                styles={{ control: (b: any) => ({ ...b, cursor: "pointer" }), menuPortal: (b: any) => ({ ...b, zIndex: 9999 }) }}
+                menuPortalTarget={document.body}
+                menuPosition="fixed"
+              />
             </div>
           )}
 
