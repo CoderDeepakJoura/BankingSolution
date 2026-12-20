@@ -35,8 +35,8 @@ public class IBSavingDepositStep1DTOValidator : AbstractValidator<IBSavingDeposi
 
         RuleFor(x => x.FlowType)
             .NotEmpty().WithMessage("Flow type is required.")
-            .Must(f => f == "HOToBranch" || f == "BranchToBranch")
-            .WithMessage("Flow type must be 'HOToBranch' or 'BranchToBranch'.");
+            .Must(f => f == "HOToBranch" || f == "BranchToBranch" || f == "BranchToHO")
+            .WithMessage("Flow type must be 'HOToBranch', 'BranchToBranch', or 'BranchToHO'.");
 
         RuleFor(x => x.Narration)
             .MaximumLength(500).When(x => x.Narration != null)
